@@ -1,0 +1,89 @@
+# GoBill (TanStack Start)
+
+Aplikasi billing ISP: pelanggan PPPoE, paket, router MikroTik,
+tagihan/pembayaran, WhatsApp gateway, OLT, topologi, dan voucher
+hotspot. Ini hasil migrasi GoBill dari Next.js ke
+[TanStack Start](https://tanstack.com/start) (Vite + TanStack Router
++ Nitro), dengan perilaku, URL, dan database yang sama persis
+dengan versi Next.js — database dan cookie sesi kompatibel,
+sehingga cutover dan rollback tidak mengusir pengguna.
+
+## Stack
+
+- TanStack Start 1.170.3, TanStack Router 1.172.1, Vite 8.4.6,
+  Nitro 3.0.26122300, React 19.3.1 (versi dipin persis)
+- TypeScript strict, Tailwind CSS 4, shadcn/ui (Radix), Lucide
+- Database: SQLite (default), Turso/libSQL, atau Postgres
+- sharp untuk kwitansi dan foto rumah
+
+## Syarat
+
+- Node.js **>= 22.12**
+- Satu instance per database/router (jangan cluster): rate-limit
+  login dan lock remote modem masih in-memory per proses; cron,
+  antrean WA, dan outbox sinkron MikroTik memakai lease DB.
+
+## Jalankan (produksi)
+
+```bash
+npm ci
+cp .env.example .env   # isi SESSION_SECRET dan kawan-kawan
+npm test
+npm run build
+npm run start          # node scripts/start.mjs, baca .env otomatis
+```
+
+Dengan PM2:
+
+```bash
+npm install -g pm2
+npm ci && npm test && npm run build
+pm2 start ecosystem.config.cjs
+pm2 save
+pm2 startup            # jalankan perintah sudo yang ditampilkan
+pm2 status
+```
+
+Update:
+
+```bash
+git pull
+npm ci
+npm test
+npm run build
+pm2 restart gobill --update-env
+```
+
+## Konfigurasi
+
+Lihat `.env.example`. Yang wajib: `SESSION_SECRET` (32+ karakter
+acak). Sangat disarankan `ENCRYPTION_KEY` terpisah untuk password
+router. `ADMIN_PASSWORD` hanya untuk seed super-admin pertama
+(tabel users kosong), hapus setelah login pertama.
+`TRUST_PROXY=1` hanya di belakang Cloudflare Tunnel/reverse proxy
+tepercaya yang menimpa header IP. Jangan commit `.env`.
+
+## Pengembangan
+
+```bash
+npm run dev            # vite dev, port 3101
+npm run typecheck      # tsc --noEmit (strict)
+npm run lint           # eslint
+npm test               # 8 suite + checker endpoint/capability
+npm run check:endpoints
+```
+
+Tidak ada CI/GitHub Actions; pemeriksaan dijalankan lokal.
+
+## Catatan operasional
+
+- Dashboard hanya ringkasan pelanggan.
+- Password PPPoE pelanggan baru sama dengan username, format
+  `YYYYMMDDHHMMSS`.
+- Remote modem direct: tombol Remote membuka
+  `http://<IP/hostname MikroTik terdaftar>:<remote_port>/`
+  (default 18080), tanpa proxy. NAT mati saat Selesai Remote,
+  kedaluwarsa, startup, dan shutdown.
+- Foto rumah dan kwitansi disimpan lokal di
+  `<GOBILL_DATA_DIR>/uploads`, hanya bisa diakses setelah login.
+- Zona waktu bisnis Asia/Jakarta, tidak tergantung jam server.
