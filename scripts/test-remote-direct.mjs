@@ -1,5 +1,5 @@
 // Uji remote modem DIRECT (lib/server/remote.ts asli, db/routeros
-// di-stub): startRemote selalu memasang NAT BILLING-REMOTE tanpa
+// di-stub): startRemote selalu memasang NAT BELINK-REMOTE tanpa
 // src-address dan mengembalikan URL http://<ip MikroTik>:<port>/,
 // lock bentrok ditolak, release & kedaluwarsa mematikan NAT, port
 // berbahaya ditolak, hostname router dipakai apa adanya.
@@ -76,7 +76,7 @@ assert.ok(add, 'NAT add dipanggil');
 assert.equal(add.params['dst-port'], '18080');
 assert.equal(add.params['to-addresses'], '10.5.0.128');
 assert.equal(add.params['to-ports'], '80');
-assert.equal(add.params.comment, 'BILLING-REMOTE');
+assert.equal(add.params.comment, 'BELINK-REMOTE');
 assert.ok(!('src-address' in add.params), 'tanpa src-address');
 assert.ok(!nat.rules.some(r => r['.id'] === '*OLD'), 'rule lama (era proxy, ada src-address) dihapus');
 
@@ -97,7 +97,7 @@ const releaseOther = await remote.releaseRemote(1, other);
 assert.equal(releaseOther.success, false);
 const released = await remote.releaseRemote(1, user);
 assert.equal(released.success, true);
-assert.ok(nat.rules.every(r => r.disabled === 'yes'), 'semua rule BILLING-REMOTE mati setelah release');
+assert.ok(nat.rules.every(r => r.disabled === 'yes'), 'semua rule BELINK-REMOTE mati setelah release');
 
 // --- hostname router dipakai apa adanya di URL ---
 const byHost = await remote.startRemote(2, 'pelanggan3', '10.5.1.10', user);

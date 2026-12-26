@@ -49,7 +49,7 @@ git pull
 npm ci
 npm test
 npm run build
-pm2 restart gobill --update-env
+pm2 restart belink --update-env
 ```
 
 ## Konfigurasi
@@ -73,6 +73,18 @@ npm run check:endpoints
 
 Tidak ada CI/GitHub Actions; pemeriksaan dijalankan lokal.
 
+## Deploy baru (rename total Belink)
+
+Semua identifier memakai nama Belink: cookie sesi
+`belink_session`, env `BELINK_DATA_DIR` / `BELINK_FORCE_SQLITE` /
+`BELINK_LEGACY_ROUTER_KEY`, file SQLite `belink.sqlite`, proses
+PM2 `belink`, rule NAT MikroTik `BELINK-REMOTE`. Konsekuensi
+deploy baru: semua pengguna login ulang, `.env` harus memakai
+nama env baru, dan database lama dipakai lagi dengan me-rename
+file SQLite-nya menjadi `belink.sqlite` (folder `uploads` tetap
+di `BELINK_DATA_DIR` yang sama). Rule NAT nama lama di MikroTik
+tetap dikenali hanya untuk dihapus/dimatikan.
+
 ## Catatan operasional
 
 - Dashboard hanya ringkasan pelanggan.
@@ -83,5 +95,5 @@ Tidak ada CI/GitHub Actions; pemeriksaan dijalankan lokal.
   (default 18080), tanpa proxy. NAT mati saat Selesai Remote,
   kedaluwarsa, startup, dan shutdown.
 - Foto rumah dan kwitansi disimpan lokal di
-  `<GOBILL_DATA_DIR>/uploads`, hanya bisa diakses setelah login.
+  `<BELINK_DATA_DIR>/uploads`, hanya bisa diakses setelah login.
 - Zona waktu bisnis Asia/Jakarta, tidak tergantung jam server.

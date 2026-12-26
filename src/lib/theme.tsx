@@ -1,5 +1,5 @@
 // Provider tema minimal: ThemeProvider(attribute, defaultTheme, enableSystem, storageKey, disableTransitionOnChange),
-// useTheme() -> { theme, resolvedTheme, setTheme }. Perilaku: class 'dark' di <html>, key 'gobill-theme'.
+// useTheme() -> { theme, resolvedTheme, setTheme }. Perilaku: class 'dark' di <html>, key 'belink-theme'.
 import * as React from 'react';
 
 type ThemeCtx = { theme: string; resolvedTheme?: string; setTheme: (t: string) => void };
@@ -17,7 +17,7 @@ export function ThemeProvider({
   attribute = 'class',
   defaultTheme = 'system',
   enableSystem = true,
-  storageKey = 'gobill-theme',
+  storageKey = 'belink-theme',
   disableTransitionOnChange = false,
 }: any) {
   const [theme, setThemeState] = React.useState<string>(() => {

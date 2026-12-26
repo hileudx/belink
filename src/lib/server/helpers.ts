@@ -17,7 +17,7 @@ export function stripPasswords(rows: any[]) {
 export function empty<T>(v: T[] | null | undefined): T[] { return v || []; }
 
 export function isPgMode() {
-  return !!(process.env.SUPABASE_DB_URL || process.env.DATABASE_URL) && process.env.GOBILL_FORCE_SQLITE !== '1' && !process.env.TURSO_DATABASE_URL;
+  return !!(process.env.SUPABASE_DB_URL || process.env.DATABASE_URL) && process.env.BELINK_FORCE_SQLITE !== '1' && !process.env.TURSO_DATABASE_URL;
 }
 
 // Nama lama dipertahankan untuk pemanggil yang ada; nilainya kini selalu

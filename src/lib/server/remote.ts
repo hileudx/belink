@@ -4,7 +4,7 @@ import type { SessionUser } from './auth';
 
 // Remote modem pelanggan: TANPA proxy (keputusan pemilik 2026-12-25 —
 // halaman ONT ZTE blank setelah login lewat proxy, direct normal).
-// startRemote memasang rule dst-nat BILLING-REMOTE di MikroTik:
+// startRemote memasang rule dst-nat BELINK-REMOTE di MikroTik:
 // <remote_port> -> IP pelanggan:80, lalu browser operator membuka
 // langsung http://<ip_address router terdaftar>:<remote_port>/.
 //
@@ -54,7 +54,11 @@ function alive(lock: RemoteLock) { return Date.now() < lock.expiresAt; }
 
 function isRemoteRule(rule: any) {
   const comment = String(rule.comment || '');
-  return (comment === 'BILLING-REMOTE' || comment.startsWith('BILLING-REMOTE-')) && rule['.id'];
+  // 'BILLING-REMOTE' adalah nama rule era sebelum rename Belink:
+  // tetap dikenali HANYA agar rule lama yang tertinggal di MikroTik
+  // ikut dihapus/dimatikan, bukan untuk membuat rule baru.
+  return (comment === 'BELINK-REMOTE' || comment.startsWith('BELINK-REMOTE-')
+    || comment === 'BILLING-REMOTE' || comment.startsWith('BILLING-REMOTE-')) && rule['.id'];
 }
 async function ensureNat(client: ReturnType<typeof routerOS>, remotePort: number, targetIP: string) {
   const rules = await client.comm('/ip/firewall/nat/print');
@@ -72,7 +76,7 @@ async function ensureNat(client: ReturnType<typeof routerOS>, remotePort: number
   const params: Record<string, string> = {
     chain: 'dstnat', action: 'dst-nat', protocol: 'tcp',
     'dst-port': String(remotePort), 'to-addresses': targetIP, 'to-ports': '80',
-    comment: 'BILLING-REMOTE',
+    comment: 'BELINK-REMOTE',
   };
   const keys = ['chain', 'action', 'protocol', 'dst-port', 'to-addresses', 'to-ports', 'comment'];
   const result = await client.comm('/ip/firewall/nat/add', params, keys);
@@ -94,7 +98,7 @@ async function disableNat(router: any) {
 async function tryDisableNat(router: any): Promise<boolean> {
   try { await disableNat(router); return true; }
   catch (e: any) {
-    console.error(`[remote] Gagal mematikan rule NAT BILLING-REMOTE di router ${router?.ip_address}: ${e?.message || e}`);
+    console.error(`[remote] Gagal mematikan rule NAT BELINK-REMOTE di router ${router?.ip_address}: ${e?.message || e}`);
     return false;
   }
 }
@@ -124,7 +128,7 @@ function sweepExpiredLocks(exceptRouterId?: number) {
   for (const [id, lock] of locks) if (id !== exceptRouterId && !alive(lock)) void closeLock(id, lock);
 }
 // Dipanggil sekali saat server start (instrumentation.ts): tidak ada
-// lock hidup di proses baru, jadi rule BILLING-REMOTE yang masih
+// lock hidup di proses baru, jadi rule BELINK-REMOTE yang masih
 // enabled adalah orphan dari proses sebelumnya (restart/crash) dan
 // dimatikan. Konsekuensi: jangan jalankan >1 instance Belink terhadap
 // router yang sama — instance yang baru start akan mematikan NAT
@@ -209,7 +213,7 @@ export async function startRemote(routerId: number, username: string, targetIP: 
     extendLock(routerId, lock);
     const url = directUrl(router, remotePort);
     const oldWarning = oldNatDisableFailed
-      ? ' PERINGATAN: rule NAT sesi sebelumnya gagal dimatikan; periksa rule BILLING-REMOTE di router.'
+      ? ' PERINGATAN: rule NAT sesi sebelumnya gagal dimatikan; periksa rule BELINK-REMOTE di router.'
       : '';
     return {
       success: true,
@@ -236,7 +240,7 @@ export async function releaseRemote(routerId: number, user: SessionUser) {
   if (lock) {
     const natOk = await closeLock(routerId, lock);
     if (!natOk)
-      return { success: false, message: 'Lock dilepas, tetapi rule NAT BILLING-REMOTE gagal dimatikan di router dan mungkin masih aktif. Coba release lagi, atau matikan rule tersebut manual di MikroTik.' };
+      return { success: false, message: 'Lock dilepas, tetapi rule NAT BELINK-REMOTE gagal dimatikan di router dan mungkin masih aktif. Coba release lagi, atau matikan rule tersebut manual di MikroTik.' };
     return { success: true, message: 'Remote selesai. Lock dilepas dan rule NAT dimatikan.' };
   }
   // Tidak ada lock di memori (sudah kedaluwarsa / server restart):
@@ -245,8 +249,8 @@ export async function releaseRemote(routerId: number, user: SessionUser) {
   if (!router) return { success: false, message: 'Router tidak ditemukan.' };
   const natOk = await tryDisableNat(router);
   if (!natOk)
-    return { success: false, message: 'Tidak ada sesi remote aktif, tetapi rule NAT BILLING-REMOTE gagal dimatikan (router tidak terjangkau?). Matikan manual di MikroTik bila masih aktif.' };
-  return { success: true, message: 'Tidak ada sesi remote aktif. Rule NAT BILLING-REMOTE dipastikan mati.' };
+    return { success: false, message: 'Tidak ada sesi remote aktif, tetapi rule NAT BELINK-REMOTE gagal dimatikan (router tidak terjangkau?). Matikan manual di MikroTik bila masih aktif.' };
+  return { success: true, message: 'Tidak ada sesi remote aktif. Rule NAT BELINK-REMOTE dipastikan mati.' };
 }
 
 // Shutdown bersih (SIGTERM/SIGINT): semua lock ditutup dan rule NAT

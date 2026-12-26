@@ -6,7 +6,7 @@
 module.exports = {
   apps: [
     {
-      name: 'gobill',
+      name: 'belink',
       script: 'scripts/start.mjs',
       cwd: __dirname,
       // WAJIB 1 instance, jangan cluster: rate-limit login dan lock

@@ -1,6 +1,6 @@
 // Uji regresi keamanan PR #4 (temuan high) + penghapusan Reminder WA:
 // - enkripsi/dekripsi password router (AES-256-GCM, ENCRYPTION_KEY)
-// - migrasi baca ciphertext kunci lama via GOBILL_LEGACY_ROUTER_KEY
+// - migrasi baca ciphertext kunci lama via BELINK_LEGACY_ROUTER_KEY
 // - kunci salah -> error jelas (tidak ada fallback tertanam)
 // - capability: admin/teknisi default tidak punya users.manage,
 //   permission tak dikenal dibuang, super_admin penuh
@@ -22,7 +22,7 @@ const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 process.env.SESSION_SECRET = 'test-dummy-session-secret-0123456789';
 process.env.ENCRYPTION_KEY = 'test-dummy-encryption-key-0123456789';
-process.env.GOBILL_LEGACY_ROUTER_KEY = 'test-dummy-legacy-key-0123456789';
+process.env.BELINK_LEGACY_ROUTER_KEY = 'test-dummy-legacy-key-0123456789';
 
 let src = fs.readFileSync(path.join(repo, 'src/lib/server/auth.ts'), 'utf8');
 src = src
@@ -56,7 +56,7 @@ function encryptWith(keyValue, pt) {
   const enc = Buffer.concat([c.update(pt, 'utf8'), c.final()]);
   return iv.toString('hex') + ':' + c.getAuthTag().toString('hex') + ':' + enc.toString('hex');
 }
-const legacyCipher = encryptWith(process.env.GOBILL_LEGACY_ROUTER_KEY, 'password-era-lama');
+const legacyCipher = encryptWith(process.env.BELINK_LEGACY_ROUTER_KEY, 'password-era-lama');
 assert.equal(
   auth.decryptRouter({ id: 2, api_password: legacyCipher }).api_password,
   'password-era-lama',

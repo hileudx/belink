@@ -40,7 +40,7 @@ async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
     if (photo.startsWith('/assets/img/')) {
       const name = path.basename(photo.split('?')[0]);
       if (name.startsWith('customer-')) {
-        const uploads = path.resolve(process.env.GOBILL_DATA_DIR || path.join(process.cwd(),'data'),'uploads');
+        const uploads = path.resolve(process.env.BELINK_DATA_DIR || path.join(process.cwd(),'data'),'uploads');
         await fs.unlink(path.join(uploads,name)).catch(()=>{});
       }
     }
