@@ -40,6 +40,11 @@ export function validateWaSearch(search: SearchInput): WaSearch {
     q: teks(search.q), status: teks(search.status), tipe: teks(search.tipe), page: halaman(search.page) };
 }
 
+export type UnmanagedSearch = SearchInput & { page?: number };
+export function validateUnmanagedSearch(search: SearchInput): UnmanagedSearch {
+  return { ...search, page: halaman(search.page) };
+}
+
 export type HotspotSearch = SearchInput & {
   q?: string; status?: 'aktif' | 'nonaktif'; router_id?: string; page?: number;
 };
