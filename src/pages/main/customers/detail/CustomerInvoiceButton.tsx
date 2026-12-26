@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/client/api';
+import { useMe } from '@/lib/client/query';
 import * as React from 'react'; import { toast } from 'sonner';
 import { ReceiptText } from 'lucide-react';
 import { Button } from "@/components/ui/button"; import { Input } from "@/components/ui/input"; import { Label } from "@/components/ui/label";
@@ -11,17 +12,12 @@ function thisMonth(){ return new Date().toISOString().slice(0,7); }
 // Aksi buat tagihan per pelanggan — endpoint yang sama dengan Buat tagihan massal
 // (/api/inv_mass_generate) dengan customer_id terisi. Gate: invoices.mass.
 export default function CustomerInvoiceButton({ row }: any) {
-  const [can, setCan] = React.useState(false);
+  const { data: me } = useMe();
+  const can = !!me && ((me.permissions||[]).includes('invoices.mass') || me.user?.role==='super_admin');
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [periode, setPeriode] = React.useState(thisMonth());
   const [batas, setBatas] = React.useState(todayPlus(14));
-  React.useEffect(() => {
-    apiFetch('/api/me', { credentials: 'same-origin' })
-      .then(r => r.json())
-      .then(j => setCan((j?.permissions || []).includes('invoices.mass') || j?.user?.role === 'super_admin'))
-      .catch(() => {});
-  }, []);
   if (!can) return null;
 
   async function submit() {

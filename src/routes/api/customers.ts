@@ -71,7 +71,16 @@ async function GET(req: Request) {
   const total = Number(count?.c || 0);
   const totalPages = Math.max(1, Math.ceil(total / perPage));
   page = Math.min(page, totalPages);
-  const rows = await queryAll("SELECT c.*, p.nama_paket as package_name, p.harga as package_price, r.lokasi_site as router_name, (SELECT COUNT(*) FROM sync_jobs sj WHERE sj.customer_id=c.id AND sj.status IN ('pending','failed')) as sync_pending FROM customers c LEFT JOIN packages p ON p.id=c.package_id LEFT JOIN routers r ON r.id=c.router_id" + whereSql + ' ORDER BY c.id DESC LIMIT ? OFFSET ?', [...params, perPage, (page - 1) * perPage]);
+  // Sorting TanStack Table (server-side, whitelist kolom).
+  const sortCols: Record<string, string> = {
+    nama: 'c.nama_pelanggan', pppoe: 'c.pppoe_username', router: 'r.lokasi_site',
+    wa: 'c.whatsapp', status: 'c.status', koneksi: 'c.status_koneksi',
+  };
+  const sortCol = sortCols[url.searchParams.get('sort') || ''];
+  const orderSql = sortCol
+    ? ` ORDER BY ${sortCol} ${url.searchParams.get('dir') === 'desc' ? 'DESC' : 'ASC'}, c.id ASC`
+    : ' ORDER BY c.id DESC';
+  const rows = await queryAll("SELECT c.*, p.nama_paket as package_name, p.harga as package_price, r.lokasi_site as router_name, (SELECT COUNT(*) FROM sync_jobs sj WHERE sj.customer_id=c.id AND sj.status IN ('pending','failed')) as sync_pending FROM customers c LEFT JOIN packages p ON p.id=c.package_id LEFT JOIN routers r ON r.id=c.router_id" + whereSql + orderSql + ' LIMIT ? OFFSET ?', [...params, perPage, (page - 1) * perPage]);
   // Hanya id + label lokasi: IP/status router tidak dikirim ke pemegang
   // customers.view. Label kosong diganti fallback server (bukan IP).
   const routerRows = await queryAll('SELECT id,lokasi_site FROM routers ORDER BY lokasi_site ASC,id DESC');

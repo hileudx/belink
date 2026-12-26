@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/client/api';
+import { apiSend, useApiMutation } from '@/lib/client/query';
 import * as React from 'react'; import { toast } from 'sonner'; import { CheckCircle2, Send, Printer } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,8 +13,9 @@ export default function InvoiceActions({row,canAdmin,canWa}:any){ const [b,setB]
  const [kirimKwitansi,setKirimKwitansi]=React.useState(true);
  const uid=React.useId(); const metodeId=uid+'-metode'; const kwitansiId=uid+'-kwitansi-wa';
  const rp0=(n:any)=>'Rp '+Number(n||0).toLocaleString('id-ID');
- async function act(key:string,url:string,body:any){ setB(key); try{ const r=await apiFetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const d=await r.json().catch(()=>({})); if(!r.ok||d.success===false){toast.error(d.message||'Gagal');return;} toast.success(d.message||'OK'); refreshPage(); }catch{toast.error('Gagal')} finally{setB('');} }
- async function pay(){ setB('pay'); try{ const r=await apiFetch('/api/pay_invoice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invoice_id:row.id,metode,kirim_kwitansi_wa:kirimKwitansi})}); const d=await r.json().catch(()=>({})); if(!r.ok||d.success===false){toast.error(d.message||'Gagal melunasi tagihan');return;} setPayOpen(false); if(d.kwitansi_wa==='gagal'){toast.warning('Lunas, tapi kwitansi WA gagal terkirim: '+(d.kwitansi_wa_pesan||'penyebab tidak diketahui'),{description:d.message});}else{toast.success(d.message||'Tagihan dilunasi.');} refreshPage(); }catch{toast.error('Gagal menghubungi server. Periksa status tagihan sebelum mencoba lagi.');} finally{setB('');} }
+ const mutation = useApiMutation((v:any)=>apiSend(v.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v.body)}), [['invoices'],['dashboard'],['customers'],['wa-logs']]);
+ async function act(key:string,url:string,body:any){ setB(key); try{ const d=await mutation.mutateAsync({url,body}); toast.success(d.message||'OK'); refreshPage(); }catch(e:any){toast.error(e?.status===0?'Gagal':(e?.message||'Gagal'))} finally{setB('');} }
+ async function pay(){ setB('pay'); try{ const d=await mutation.mutateAsync({url:'/api/pay_invoice',body:{invoice_id:row.id,metode,kirim_kwitansi_wa:kirimKwitansi}}); setPayOpen(false); if(d.kwitansi_wa==='gagal'){toast.warning('Lunas, tapi kwitansi WA gagal terkirim: '+(d.kwitansi_wa_pesan||'penyebab tidak diketahui'),{description:d.message});}else{toast.success(d.message||'Tagihan dilunasi.');} refreshPage(); }catch(e:any){toast.error(e?.status===0?'Gagal menghubungi server. Periksa status tagihan sebelum mencoba lagi.':(e?.message||'Gagal melunasi tagihan'));} finally{setB('');} }
  const esc=(v:any)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
  function printKw(){
   const w=window.open('','_blank'); if(!w) return;
