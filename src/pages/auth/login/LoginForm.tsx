@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-export default function LoginForm({ appName, appLogo }: { appName: string; appLogo: string }) {
+export default function LoginForm({ appName }: { appName: string; appLogo: string }) {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const form = useForm({
@@ -28,17 +28,16 @@ export default function LoginForm({ appName, appLogo }: { appName: string; appLo
   const loading = useStore(form.store, (st) => st.isSubmitting);
   return (
     <div className="w-full">
-      {appLogo ? <img src={appLogo} alt={appName} className="mb-4 h-10 w-auto object-contain lg:hidden" /> : null}
       <div className="mb-5 sm:mb-8">
-        <h1 className="mb-2 text-title-sm font-semibold text-gray-800 sm:text-title-md dark:text-white/90">{appName}</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400">Masuk untuk mengelola billing &amp; pelanggan</p>
+        <h1 className="mb-2 text-title-sm font-semibold text-foreground sm:text-title-md">Selamat datang</h1>
+        <p className="text-sm text-muted-foreground">Masuk ke {appName} untuk mengelola billing &amp; pelanggan</p>
       </div>
       <form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void form.handleSubmit(); }} className="space-y-5" noValidate>
         <div>
           <Label htmlFor="username" className="mb-1.5 block">
             Username <span className="text-red-500">*</span>
           </Label>
-          <form.Field name="username" validators={{ onChange: wajib('Username'), onSubmit: wajib('Username') }}>{(field) => (<><Input id="username" name="username" autoComplete="username" placeholder="Masukkan username" value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} aria-invalid={field.state.meta.errors.length > 0} /><FieldError field={field} /></>)}</form.Field>
+          <form.Field name="username" validators={{ onChange: wajib('Username'), onSubmit: wajib('Username') }}>{(field) => (<><Input id="username" name="username" autoComplete="username" placeholder="Masukkan username" value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} aria-invalid={field.state.meta.errors.length > 0} className="rounded-xl" /><FieldError field={field} /></>)}</form.Field>
         </div>
         <div>
           <Label htmlFor="password" className="mb-1.5 block">
@@ -46,7 +45,7 @@ export default function LoginForm({ appName, appLogo }: { appName: string; appLo
           </Label>
           <form.Field name="password" validators={{ onChange: wajib('Password'), onSubmit: wajib('Password') }}>{(field) => (<>
           <div className="relative">
-            <Input id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Masukkan password" value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} aria-invalid={field.state.meta.errors.length > 0} className="pe-11" />
+            <Input id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Masukkan password" value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} aria-invalid={field.state.meta.errors.length > 0} className="rounded-xl pe-11" />
             <Button
               type="button"
               variant="ghost"
@@ -62,7 +61,7 @@ export default function LoginForm({ appName, appLogo }: { appName: string; appLo
           </>)}</form.Field>
         </div>
         <div>
-          <Button type="submit" size="lg" className="w-full" disabled={loading}>
+          <Button type="submit" size="lg" className="w-full rounded-xl bg-[#0284c7] text-white hover:bg-[#0369a1] dark:bg-[#0ea5e9] dark:hover:bg-[#38bdf8]" disabled={loading}>
             {loading ? <Loader2 className="animate-spin" /> : null}
             {loading ? 'Memproses…' : 'Masuk'}
           </Button>
