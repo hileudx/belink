@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/client/api';
+import { useApiQuery } from '@/lib/client/query';
 import * as React from 'react';
 import { useSearchParams } from '@/lib/router';
 import { rupiah, formatTanggal, formatTanggalWaktu } from '@/lib/client/format';
@@ -12,8 +12,8 @@ import CustomerInvoiceButton from './CustomerInvoiceButton';
 function DetailRow({label,children}:any){ return (<div className="flex flex-col gap-1 border-b py-2.5 last:border-b-0 sm:flex-row sm:items-center sm:justify-between"><span className="text-sm text-muted-foreground">{label}</span><span className="text-sm font-medium text-right">{children}</span></div>); }
 function Inner(){
   const sp = useSearchParams()[0]; const id=sp?.get('id')||'';
-  const [d,setD]=React.useState<any>(null); const [err,setErr]=React.useState('');
-  React.useEffect(()=>{ if(!id){setErr('ID pelanggan tidak ada.');return;} apiFetch('/api/customers/detail?id='+encodeURIComponent(id),{credentials:'same-origin'}).then(async r=>{ const j=await r.json().catch(()=>({})); if(r.status===401){window.location.replace('/login');return;} if(!j.success){setErr(j.message||'Gagal memuat detail.');return;} setD(j); }).catch(()=>setErr('Tidak dapat menghubungi server.')); },[id]);
+  const { data: d, error: qErr } = useApiQuery(['customer-detail',id], '/api/customers/detail?id='+encodeURIComponent(id), !!id);
+  const err = !id ? 'ID pelanggan tidak ada.' : qErr ? (qErr.message==='Gagal memuat data.'?'Gagal memuat detail.':qErr.message) : '';
   if(err) return <p className="text-sm text-destructive">{err}</p>;
   if(!d) return <p className="text-sm text-muted-foreground">Memuat…</p>;
   const c=d.customer, invoices=d.invoices||[];

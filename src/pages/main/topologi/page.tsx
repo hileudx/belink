@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/client/api';
+import { useApiQuery } from '@/lib/client/query';
 import * as React from 'react';
 import TopologiForm from './TopologiForm';
 import TopologiActions from './TopologiActions';
@@ -6,8 +6,9 @@ import AddDialog from '@/components/shared/AddDialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 export default function Page(){
-  const [d,setD]=React.useState<any>(null); const [err,setErr]=React.useState('');
-  React.useEffect(()=>{ apiFetch('/api/topologi/data',{credentials:'same-origin'}).then(async r=>{ const j=await r.json().catch(()=>({})); if(r.status===401){window.location.replace('/login');return;} if(r.status===403){window.location.replace('/dashboard');return;} if(!j.success){setErr(j.message||'Gagal memuat data.');return;} setD(j); }).catch(()=>setErr('Tidak dapat menghubungi server.')); },[]);
+  const { data: d, error: qErr } = useApiQuery(['topologi'], '/api/topologi/data');
+  const err = qErr && qErr.status !== 403 ? qErr.message : '';
+  React.useEffect(()=>{ if(qErr?.status===403) window.location.replace('/dashboard'); },[qErr]);
   const rows=d?.rows||[];
   return (<div className="stagger space-y-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Jaringan</p><h1 className="text-xl font-semibold sm:text-2xl">Topologi ODP</h1><p className="text-sm text-muted-foreground">Titik ODP beserta koordinat lokasi.</p></div><AddDialog buttonLabel="Tambah ODP" title="Tambah ODP">{({close}:any)=><TopologiForm onSuccess={close} onCancel={close}/>}</AddDialog></div>
   {err?<p className="text-sm text-destructive">{err}</p>:null}

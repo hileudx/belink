@@ -1,4 +1,6 @@
-import { apiFetch } from '@/lib/client/api';
+import { useApiQuery, useMe } from '@/lib/client/query';
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table';
+import SortableHeader from '@/components/shared/SortableHeader';
 import * as React from 'react';
 import { Link } from '@/lib/router';
 import { useSearchParams } from '@/lib/router';
@@ -16,13 +18,34 @@ import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
 function Inner(){
   const sp = useSearchParams()[0]; const status=sp?.get('status')||'', koneksi=sp?.get('koneksi')||''; const kata=sp?.get('q')||'';
+  const sort=sp?.get('sort')||'', dir=sp?.get('dir')==='desc'?'desc':'asc';
   const [density,setDensity]=useTableDensity();
-  const [data,setData]=React.useState<any>(null); const [err,setErr]=React.useState(''); const [canView,setCanView]=React.useState(false);
-  const key=[status,koneksi,kata,sp?.get('page')||''].join('|');
-  React.useEffect(()=>{ apiFetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then((j:any)=>{ const perms=j?.permissions||[]; setCanView(perms.includes('customers.view')||j?.user?.role==='super_admin'); }).catch(()=>{}); },[]);
-  React.useEffect(()=>{ const qs=new URLSearchParams(); if(status)qs.set('status',status); if(koneksi)qs.set('koneksi',koneksi); if(kata)qs.set('q',kata); const pg=sp?.get('page'); if(pg)qs.set('page',pg);
-    apiFetch('/api/customers?'+qs.toString(),{credentials:'same-origin'}).then(async r=>{ const j=await r.json().catch(()=>({})); if(r.status===401){window.location.replace('/login');return;} if(!j.success){setErr(j.message||'Gagal memuat data.');return;} setData(j); }).catch(()=>setErr('Tidak dapat menghubungi server.')); },[key]);
+  const { data: me } = useMe();
+  const canView = !!me && ((me.permissions||[]).includes('customers.view') || me.user?.role==='super_admin');
+  const qs=new URLSearchParams(); if(status)qs.set('status',status); if(koneksi)qs.set('koneksi',koneksi); if(kata)qs.set('q',kata); const pg=sp?.get('page'); if(pg)qs.set('page',pg); if(sort){qs.set('sort',sort);qs.set('dir',dir);}
+  const { data, error: qErr } = useApiQuery(['customers',status,koneksi,kata,pg||'',sort,dir], '/api/customers?'+qs.toString());
+  const err = qErr ? qErr.message : '';
   const rows=data?.rows||[], total=data?.total||0, page=data?.page||1, perPage=data?.perPage||25;
+  // TanStack Table: sorting + pagination server-side (manual), filter/tab
+  // tetap lewat URL seperti sebelumnya. Klik header mengubah ?sort=&dir=.
+  const sortHref=(col:string)=>{ const q2=new URLSearchParams(); if(status)q2.set('status',status); if(koneksi)q2.set('koneksi',koneksi); if(kata)q2.set('q',kata); q2.set('sort',col); q2.set('dir',sort===col&&dir==='asc'?'desc':'asc'); return '/customers?'+q2.toString(); };
+  const sorting: SortingState = sort ? [{ id: sort, desc: dir==='desc' }] : [];
+  const columns = React.useMemo<ColumnDef<any>[]>(()=>[
+    { id:'nama', accessorKey:'nama_pelanggan', header:()=><SortableHeader label="Pelanggan" href={sortHref('nama')} dir={sort==='nama'?dir:null}/>,
+      cell:({row}:any)=>{ const r=row.original; return (<div className="max-w-[220px] whitespace-normal break-words"><CustomerNameLink id={r.id} name={r.nama_pelanggan}/><div className="text-xs text-muted-foreground">{r.alamat||'-'}</div></div>); } },
+    { id:'pppoe', accessorKey:'pppoe_username', header:()=><SortableHeader label="PPPoE / Paket" href={sortHref('pppoe')} dir={sort==='pppoe'?dir:null}/>,
+      cell:({row}:any)=>{ const r=row.original; return (<><div className="font-mono text-xs">{r.pppoe_username||'-'}</div><div className="text-xs">{r.package_name||'-'}{r.package_price?` • ${rupiah(r.package_price)}`:''}</div></>); } },
+    { id:'router', accessorKey:'router_name', header:()=><SortableHeader label="Router" href={sortHref('router')} dir={sort==='router'?dir:null}/>,
+      cell:({row}:any)=>row.original.router_name||'-' },
+    { id:'wa', accessorKey:'whatsapp', header:()=><SortableHeader label="WA" href={sortHref('wa')} dir={sort==='wa'?dir:null}/>,
+      cell:({row}:any)=>row.original.whatsapp||'-' },
+    { id:'status', accessorKey:'status', header:()=><SortableHeader label="Status" href={sortHref('status')} dir={sort==='status'?dir:null}/>,
+      cell:({row}:any)=>{ const r=row.original; return (<div className="flex flex-wrap gap-1">{r.status==='isolir'?<Badge variant="destructive">Isolir</Badge>:<Badge>Aktif</Badge>}{Number(r.sync_pending||0)>0?<Badge variant="outline" title="Sinkronisasi MikroTik pending/gagal — lihat menu Cron">Sinkron pending</Badge>:null}</div>); } },
+    { id:'koneksi', accessorKey:'status_koneksi', header:()=><SortableHeader label="Koneksi" href={sortHref('koneksi')} dir={sort==='koneksi'?dir:null}/>,
+      cell:({row}:any)=>{ const r=row.original; return (<>{r.status_koneksi==='online'?<Badge variant="secondary">Online</Badge>:<Badge variant="outline">Offline</Badge>}{r.ip?<div className="text-xs text-muted-foreground">{r.ip}</div>:null}</>); } },
+    { id:'aksi', enableSorting:false, header:()=>'Aksi', cell:({row}:any)=><CustomerActions row={row.original}/> },
+  ],[status,koneksi,kata,sort,dir]);
+  const table = useReactTable({ data: rows, columns, state:{ sorting }, manualSorting:true, manualPagination:true, pageCount: Math.max(1,Math.ceil(total/perPage)), getCoreRowModel: getCoreRowModel(), getRowId:(r:any)=>String(r.id) });
   const filterLabel=[status?`Status: ${status}`:'',koneksi?`Koneksi: ${koneksi}`:'',kata?`Cari: "${kata}"`:''].filter(Boolean).join(' • ');
   const title=status==='isolir'?'Pelanggan Isolir':status==='aktif'?'Pelanggan Aktif':'Semua Pelanggan';
   // Tab kategori sinkron dengan query `status` yang sama dengan sidebar;
@@ -44,14 +67,8 @@ function Inner(){
   <Card><CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2"><CardTitle>Daftar Pelanggan</CardTitle><DensityToggle density={density} onChange={setDensity}/></CardHeader><CardContent>
     {!data&&!err?<p className="text-sm text-muted-foreground">Memuat…</p>:rows.length===0?<div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">{kata?`Tidak ada pelanggan yang cocok dengan "${kata}".`:'Belum ada pelanggan.'}</div>:(
       <>{/* Desktop (>=md): tabel, kolom Aksi sticky kanan */}
-      <div className="hidden overflow-x-auto md:block"><Table className={densityTableClass(density)}><TableHeader><TableRow><TableHead>Pelanggan</TableHead><TableHead>PPPoE / Paket</TableHead><TableHead>Router</TableHead><TableHead>WA</TableHead><TableHead>Status</TableHead><TableHead>Koneksi</TableHead><TableHead className={STICKY_ACTION_HEAD}>Aksi</TableHead></TableRow></TableHeader>
-      <TableBody>{rows.map((r:any)=>(<TableRow key={r.id}>
-        <TableCell className="max-w-[220px] whitespace-normal break-words"><CustomerNameLink id={r.id} name={r.nama_pelanggan}/><div className="text-xs text-muted-foreground">{r.alamat||'-'}</div></TableCell>
-        <TableCell><div className="font-mono text-xs">{r.pppoe_username||'-'}</div><div className="text-xs">{r.package_name||'-'}{r.package_price?` • ${rupiah(r.package_price)}`:''}</div></TableCell>
-        <TableCell>{r.router_name||'-'}</TableCell><TableCell>{r.whatsapp||'-'}</TableCell>
-        <TableCell><div className="flex flex-wrap gap-1">{r.status==='isolir'?<Badge variant="destructive">Isolir</Badge>:<Badge>Aktif</Badge>}{Number(r.sync_pending||0)>0?<Badge variant="outline" title="Sinkronisasi MikroTik pending/gagal — lihat menu Cron">Sinkron pending</Badge>:null}</div></TableCell>
-        <TableCell>{r.status_koneksi==='online'?<Badge variant="secondary">Online</Badge>:<Badge variant="outline">Offline</Badge>}{r.ip?<div className="text-xs text-muted-foreground">{r.ip}</div>:null}</TableCell>
-        <TableCell className={STICKY_ACTION_CELL}><CustomerActions row={r}/></TableCell></TableRow>))}</TableBody></Table></div>
+      <div className="hidden overflow-x-auto md:block"><Table className={densityTableClass(density)}><TableHeader>{table.getHeaderGroups().map(hg=>(<TableRow key={hg.id}>{hg.headers.map(h=>(<TableHead key={h.id} className={h.column.id==='aksi'?STICKY_ACTION_HEAD:undefined} aria-sort={h.column.getIsSorted()==='asc'?'ascending':h.column.getIsSorted()==='desc'?'descending':undefined}>{flexRender(h.column.columnDef.header,h.getContext())}</TableHead>))}</TableRow>))}</TableHeader>
+      <TableBody>{table.getRowModel().rows.map(row=>(<TableRow key={row.id}>{row.getVisibleCells().map(cell=>(<TableCell key={cell.id} className={cell.column.id==='aksi'?STICKY_ACTION_CELL:undefined}>{flexRender(cell.column.columnDef.cell,cell.getContext())}</TableCell>))}</TableRow>))}</TableBody></Table></div>
       {/* Mobile (<md): kartu per baris, tanpa geser horizontal */}
       <div className="space-y-3 md:hidden">{rows.map((r:any)=>(
         <div key={r.id} className="rounded-xl border p-3">
@@ -71,7 +88,7 @@ function Inner(){
             <CustomerActions row={r}/>
           </div>
         </div>))}</div></>)}
-    <Pagination basePath="/customers" params={{...(status?{status}:{}),...(koneksi?{koneksi}:{}),...(kata?{q:kata}:{})}} page={page} perPage={perPage} total={total}/>
+    <Pagination basePath="/customers" params={{...(status?{status}:{}),...(koneksi?{koneksi}:{}),...(kata?{q:kata}:{}),...(sort?{sort,dir}:{})}} page={page} perPage={perPage} total={total}/>
   </CardContent></Card></div>);
 }
 export default function CustomersPage(){ return <React.Suspense fallback={<p className="text-sm text-muted-foreground">Memuat…</p>}><Inner/></React.Suspense>; }

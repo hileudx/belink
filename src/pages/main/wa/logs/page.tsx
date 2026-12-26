@@ -1,4 +1,6 @@
 import { apiFetch } from '@/lib/client/api';
+import { useQueryClient } from '@tanstack/react-query';
+import { useApiQuery } from '@/lib/client/query';
 import * as React from 'react';
 import { toast } from 'sonner';
 import { RotateCcw } from 'lucide-react';
@@ -27,26 +29,18 @@ function Inner() {
   const sp = useSearchParams()[0];
   const q = sp?.get('q') || ''; const status = sp?.get('status') || ''; const tipe = sp?.get('tipe') || '';
   const page = Number(sp?.get('page') || '1') || 1;
-  const [d, setD] = React.useState<any>(null);
-  const [err, setErr] = React.useState('');
+  const qc = useQueryClient();
   const [pending, setPending] = React.useState<number | null>(null);
   const [qInput, setQInput] = React.useState(q);
   React.useEffect(() => { setQInput(q); }, [q]);
 
-  const key = [q, status, tipe, page].join('|');
-  const load = React.useCallback(() => {
-    const qs = new URLSearchParams();
-    if (q) qs.set('q', q); if (status) qs.set('status', status); if (tipe) qs.set('tipe', tipe);
-    qs.set('page', String(page));
-    apiFetch('/api/wa/logs/data?' + qs.toString(), { credentials: 'same-origin' }).then(async r => {
-      const j = await r.json().catch(() => ({}));
-      if (r.status === 401) { window.location.replace('/login'); return; }
-      if (r.status === 403) { window.location.replace('/dashboard'); return; }
-      if (!j.success) { setErr(j.message || 'Gagal memuat data.'); return; }
-      setErr(''); setD(j);
-    }).catch(() => setErr('Tidak dapat menghubungi server.'));
-  }, [key]);
-  React.useEffect(() => { load(); }, [load]);
+  const qs = new URLSearchParams();
+  if (q) qs.set('q', q); if (status) qs.set('status', status); if (tipe) qs.set('tipe', tipe);
+  qs.set('page', String(page));
+  const { data: d, error: qErr } = useApiQuery(['wa-logs',q,status,tipe,page], '/api/wa/logs/data?' + qs.toString());
+  const err = qErr && qErr.status !== 403 ? qErr.message : '';
+  React.useEffect(()=>{ if(qErr?.status===403) window.location.replace('/dashboard'); },[qErr]);
+  const load = () => qc.invalidateQueries({ queryKey: ['wa-logs'] });
 
   async function resend(r: any) {
     if (pending !== null) return;

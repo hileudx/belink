@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/client/api';
+import { useApiQuery } from '@/lib/client/query';
 import * as React from 'react';
 import PackageForm from './PackageForm';
 import PackageActions from './PackageActions';
@@ -17,8 +17,9 @@ function durasiLabel(v:any){
   return parts.length?parts.join(' '):s;
 }
 export default function Page(){
-  const [d,setD]=React.useState<any>(null); const [err,setErr]=React.useState('');
-  React.useEffect(()=>{ apiFetch('/api/packages/data',{credentials:'same-origin'}).then(async r=>{ const j=await r.json().catch(()=>({})); if(r.status===401){window.location.replace('/login');return;} if(r.status===403){window.location.replace('/dashboard');return;} if(!j.success){setErr(j.message||'Gagal memuat data.');return;} setD(j); }).catch(()=>setErr('Tidak dapat menghubungi server.')); },[]);
+  const { data: d, error: qErr } = useApiQuery(['packages'], '/api/packages/data');
+  const err = qErr && qErr.status !== 403 ? qErr.message : '';
+  React.useEffect(()=>{ if(qErr?.status===403) window.location.replace('/dashboard'); },[qErr]);
   const rows=d?.rows||[], profiles=d?.profiles||[], hotspotProfiles=d?.hotspotProfiles||[];
   return (<div className="stagger space-y-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pengaturan</p><h1 className="text-xl font-semibold sm:text-2xl">Paket Internet</h1><p className="text-sm text-muted-foreground">Profil PPP &amp; hotspot di MikroTik disinkronkan sebagai pilihan paket. Paket hotspot dipakai untuk voucher.</p></div><AddDialog buttonLabel="Tambah Paket" title="Tambah Paket" description="Paket hotspot dipakai untuk generate voucher di menu Voucher Hotspot.">{({close}:any)=><PackageForm profiles={profiles} hotspotProfiles={hotspotProfiles} onSuccess={close} onCancel={close}/>}</AddDialog></div>
   {err?<p className="text-sm text-destructive">{err}</p>:null}

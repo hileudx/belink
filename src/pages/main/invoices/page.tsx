@@ -1,4 +1,6 @@
-import { apiFetch } from '@/lib/client/api';
+import { apiSend, useApiMutation, useApiQuery, useMe } from '@/lib/client/query';
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table';
+import SortableHeader from '@/components/shared/SortableHeader';
 import * as React from 'react';
 import { useSearchParams } from '@/lib/router';
 import { rupiah, formatTanggal, formatTanggalWaktu } from '@/lib/client/format';
@@ -20,17 +22,19 @@ import { Download, Loader2, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 function Inner(){
   const sp = useSearchParams()[0];
-  const filter=sp?.get('filter')||''; const page=Number(sp?.get('page')||'1')||1; const q=sp?.get('q')||''; const periode=sp?.get('periode')||'';
-  const [d,setD]=React.useState<any>(null); const [err,setErr]=React.useState(''); const [canAdmin,setCanAdmin]=React.useState(false); const [canWa,setCanWa]=React.useState(false); const [canView,setCanView]=React.useState(false);
+  const filter=sp?.get('filter')||''; const page=Number(sp?.get('page')||'1')||1; const q=sp?.get('q')||''; const periode=sp?.get('periode')||''; const sort=sp?.get('sort')||'', dir=sp?.get('dir')==='desc'?'desc':'asc';
+  const { data: me } = useMe();
+  const perms = me?.permissions||[]; const isSuper = me?.user?.role==='super_admin';
+  const canAdmin = perms.includes('invoices.pay'); const canWa = perms.includes('wa.send')||isSuper; const canView = perms.includes('invoices.view')||isSuper;
   const [selected,setSelected]=React.useState<any[]>([]); const [bulkBusy,setBulkBusy]=React.useState(false); const [confirmBulk,setConfirmBulk]=React.useState(false); const [bulkResult,setBulkResult]=React.useState<any>(null);
   const [density,setDensity]=useTableDensity();
   const [qInput,setQInput]=React.useState(q); const [periodeInput,setPeriodeInput]=React.useState(periode);
   const key=filter+'|'+page+'|'+q+'|'+periode;
   React.useEffect(()=>{ setQInput(q); setPeriodeInput(periode); },[q,periode]);
   React.useEffect(()=>{ setSelected([]); setConfirmBulk(false); },[key]);
-  React.useEffect(()=>{ apiFetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then((j:any)=>{const perms=j?.permissions||[]; setCanAdmin(perms.includes('invoices.pay')); setCanWa(perms.includes('wa.send')||j?.user?.role==='super_admin'); setCanView(perms.includes('invoices.view')||j?.user?.role==='super_admin');}).catch(()=>{});
-    const qs=new URLSearchParams(); qs.set('page',String(page)); if(filter)qs.set('filter',filter); if(q)qs.set('q',q); if(periode)qs.set('periode',periode);
-    apiFetch('/api/invoices/data?'+qs.toString(),{credentials:'same-origin'}).then(async r=>{ const j=await r.json().catch(()=>({})); if(r.status===401){window.location.replace('/login');return;} if(!j.success){setErr(j.message||'Gagal memuat data.');return;} setD(j); }).catch(()=>setErr('Tidak dapat menghubungi server.')); },[key]);
+  const qs=new URLSearchParams(); qs.set('page',String(page)); if(filter)qs.set('filter',filter); if(q)qs.set('q',q); if(periode)qs.set('periode',periode); if(sort){qs.set('sort',sort);qs.set('dir',dir);}
+  const { data: d, error: qErr } = useApiQuery(['invoices',filter,page,q,periode,sort,dir], '/api/invoices/data?'+qs.toString());
+  const err = qErr ? qErr.message : '';
   const rows=d?.rows||[], total=d?.total||0, perPage=d?.perPage||25, cur=d?.page||page, totalHariIni=d?.totalHariIni??null, summary=d?.summary||null, periodes=d?.periodes||[];
   const filterLabel={berjalan:'Tagihan Berjalan',lunas:'Tagihan Lunas',nunggak:'Tagihan Nunggak'}[filter]||'Semua Tagihan';
   // Tab kategori sinkron dengan query `filter` yang sama dengan sidebar;
@@ -44,17 +48,44 @@ function Inner(){
   const toggleRow=(id:any,on:boolean)=>setSelected((sel:any[])=>on?[...new Set([...sel,id])]:sel.filter((x:any)=>x!==id));
   const exportQs=new URLSearchParams(); if(filter)exportQs.set('filter',filter); if(q)exportQs.set('q',q); if(periode)exportQs.set('periode',periode);
   const exportHref='/api/invoices/export'+(exportQs.toString()?'?'+exportQs.toString():'');
+  const bulkMutation = useApiMutation((ids:any[])=>apiSend('/api/wa_send_invoice_bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invoice_ids:ids})}), [['invoices'],['wa-logs']]);
   async function sendBulk(){
     if(bulkBusy||selectedRows.length===0) return;
     setBulkBusy(true);
     try{
-      const r=await apiFetch('/api/wa_send_invoice_bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invoice_ids:selectedRows.map((x:any)=>x.id)})});
-      const j=await r.json().catch(()=>({}));
-      if(!r.ok||j.success===false){ toast.error(j.message||'Gagal mengantrekan WA bulk.'); return; }
+      const j=await bulkMutation.mutateAsync(selectedRows.map((x:any)=>x.id));
       setBulkResult(j); setSelected([]); setConfirmBulk(false); toast.success(j.message||'WA bulk diantrekan.');
-    }catch{ toast.error('Gagal menghubungi server.'); }
+    }catch(e:any){ toast.error(e?.message||'Gagal mengantrekan WA bulk.'); }
     finally{ setBulkBusy(false); }
   }
+  // TanStack Table: sorting + pagination server-side (manual), filter/tab
+  // tetap lewat URL. Klik header mengubah ?sort=&dir=.
+  const sortHref=(col:string)=>{ const q2=new URLSearchParams(); if(filter)q2.set('filter',filter); if(q)q2.set('q',q); if(periode)q2.set('periode',periode); q2.set('sort',col); q2.set('dir',sort===col&&dir==='asc'?'desc':'asc'); return '/invoices?'+q2.toString(); };
+  const sorting: SortingState = sort ? [{ id: sort, desc: dir==='desc' }] : [];
+  const showPay = filter==='lunas'||filter==='';
+  const columns = React.useMemo<ColumnDef<any>[]>(()=>{
+    const cols: ColumnDef<any>[] = [];
+    if(canWa) cols.push({ id:'pilih', enableSorting:false,
+      header:()=>(<input type="checkbox" className="h-4 w-4 accent-primary" aria-label="Pilih semua tagihan belum lunas di halaman ini" checked={allSelected} disabled={eligibleRows.length===0} onChange={(e:any)=>setSelected(e.target.checked?eligibleRows.map((r:any)=>r.id):[])}/>),
+      cell:({row}:any)=>{ const r=row.original; const paid=['paid','lunas'].includes(r.status); return (<input type="checkbox" className="h-4 w-4 accent-primary" aria-label={'Pilih tagihan '+(r.cname||r.nomor_tagihan)+' untuk kirim WA bulk'} checked={selected.includes(r.id)} disabled={paid} title={paid?'Sudah lunas — tidak ikut bulk WA tagihan':undefined} onChange={(e:any)=>toggleRow(r.id,e.target.checked)}/>); } });
+    cols.push(
+      { id:'nomor', accessorKey:'nomor_tagihan', header:()=><SortableHeader label="Nomor / Periode" href={sortHref('nomor')} dir={sort==='nomor'?dir:null}/>,
+        cell:({row}:any)=>{ const r=row.original; return (<><div className="font-mono text-xs">{r.nomor_tagihan}</div><div className="text-xs text-muted-foreground">{r.periode_bulan}</div></>); } },
+      { id:'pelanggan', accessorKey:'cname', header:()=><SortableHeader label="Pelanggan" href={sortHref('pelanggan')} dir={sort==='pelanggan'?dir:null}/>,
+        cell:({row}:any)=>(<div className="max-w-[180px] whitespace-normal break-words"><CustomerNameLink id={row.original.customer_id} name={row.original.cname}/></div>) },
+      { id:'jatuh_tempo', accessorKey:'batas_bayar', header:()=><SortableHeader label="Jatuh Tempo" href={sortHref('jatuh_tempo')} dir={sort==='jatuh_tempo'?dir:null}/>,
+        cell:({row}:any)=>formatTanggal(row.original.batas_bayar) },
+      { id:'nominal', accessorKey:'total_tagihan', header:()=><SortableHeader label="Nominal" href={sortHref('nominal')} dir={sort==='nominal'?dir:null}/>,
+        cell:({row}:any)=>(<span className="font-medium">{rupiah(row.original.total_tagihan)}</span>) },
+      { id:'status', accessorKey:'status', header:()=><SortableHeader label="Status" href={sortHref('status')} dir={sort==='status'?dir:null}/>,
+        cell:({row}:any)=>{ const paid=['paid','lunas'].includes(row.original.status); return paid?<Badge>Lunas</Badge>:<Badge variant="destructive">{filter==='nunggak'?'Nunggak':'Belum Lunas'}</Badge>; } },
+    );
+    if(showPay) cols.push({ id:'pembayaran', enableSorting:false, header:()=>'Pembayaran',
+      cell:({row}:any)=>{ const r=row.original; const paid=['paid','lunas'].includes(r.status); return paid?(<><div className="text-xs">{formatTanggalWaktu(r.tanggal_bayar||r.tanggal_lunas)}</div><div className="text-xs text-muted-foreground">{labelMetode(r.metode)}{r.admin_name?' • oleh '+r.admin_name:''}</div></>):<span className="text-muted-foreground">—</span>; } });
+    cols.push({ id:'aksi', enableSorting:false, header:()=>'Aksi', cell:({row}:any)=><InvoiceActions row={row.original} canAdmin={canAdmin} canWa={canWa}/> });
+    return cols;
+  },[canWa,canAdmin,allSelected,eligibleRows,selected,filter,q,periode,sort,dir,showPay]);
+  const table = useReactTable({ data: rows, columns, state:{ sorting }, manualSorting:true, manualPagination:true, pageCount: Math.max(1,Math.ceil(total/perPage)), getCoreRowModel: getCoreRowModel(), getRowId:(r:any)=>String(r.id) });
   return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-xl font-semibold sm:text-2xl">{filterLabel}</h1><p className="text-sm text-muted-foreground">{total} tagihan</p></div>
   <CategoryTabs label="Kategori tagihan" items={tabs}/>
   {err?<p className="text-sm text-destructive">{err}</p>:null}
@@ -82,15 +113,8 @@ function Inner(){
   </AlertDescription></Alert>:null}
   <Card><CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2"><div><CardTitle>{filterLabel}</CardTitle><CardDescription>Nominal, status pembayaran & tanggal lunas</CardDescription></div><DensityToggle density={density} onChange={setDensity}/></CardHeader><CardContent>
   {!d&&!err?<p className="text-sm text-muted-foreground">Memuat…</p>:rows.length===0?<p className="text-sm text-muted-foreground">Tidak ada tagihan pada kategori / pencarian ini.</p>:<>{/* Desktop (>=md): tabel, kolom Aksi sticky kanan, Lunas/Oleh/Metode digabung satu sel bertumpuk */}
-  <div className="hidden overflow-x-auto md:block"><Table className={densityTableClass(density)}><TableHeader><TableRow>{canWa?<TableHead className="w-10"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label="Pilih semua tagihan belum lunas di halaman ini" checked={allSelected} disabled={eligibleRows.length===0} onChange={(e:any)=>setSelected(e.target.checked?eligibleRows.map((r:any)=>r.id):[])}/></TableHead>:null}<TableHead>Nomor / Periode</TableHead><TableHead>Pelanggan</TableHead><TableHead>Jatuh Tempo</TableHead><TableHead>Nominal</TableHead><TableHead>Status</TableHead>{filter==='lunas'||filter===''?<TableHead>Pembayaran</TableHead>:null}<TableHead className={STICKY_ACTION_HEAD}>Aksi</TableHead></TableRow></TableHeader><TableBody>
-  {rows.map((r:any)=>{ const paid=['paid','lunas'].includes(r.status); return (<TableRow key={r.id}>
-  {canWa?<TableCell><input type="checkbox" className="h-4 w-4 accent-primary" aria-label={'Pilih tagihan '+(r.cname||r.nomor_tagihan)+' untuk kirim WA bulk'} checked={selected.includes(r.id)} disabled={paid} title={paid?'Sudah lunas — tidak ikut bulk WA tagihan':undefined} onChange={(e:any)=>toggleRow(r.id,e.target.checked)}/></TableCell>:null}
-  <TableCell><div className="font-mono text-xs">{r.nomor_tagihan}</div><div className="text-xs text-muted-foreground">{r.periode_bulan}</div></TableCell>
-  <TableCell className="max-w-[180px] whitespace-normal break-words"><CustomerNameLink id={r.customer_id} name={r.cname}/></TableCell><TableCell>{formatTanggal(r.batas_bayar)}</TableCell><TableCell className="font-medium">{rupiah(r.total_tagihan)}</TableCell>
-  <TableCell>{paid?<Badge>Lunas</Badge>:<Badge variant="destructive">{filter==='nunggak'?'Nunggak':'Belum Lunas'}</Badge>}</TableCell>
-  {(filter==='lunas'||filter==='')?(paid?<TableCell><div className="text-xs">{formatTanggalWaktu(r.tanggal_bayar||r.tanggal_lunas)}</div><div className="text-xs text-muted-foreground">{labelMetode(r.metode)}{r.admin_name?' • oleh '+r.admin_name:''}</div></TableCell>:<TableCell className="text-muted-foreground">—</TableCell>):null}
-  <TableCell className={STICKY_ACTION_CELL}><InvoiceActions row={r} canAdmin={canAdmin} canWa={canWa}/></TableCell></TableRow>); })}
-  </TableBody></Table></div>
+  <div className="hidden overflow-x-auto md:block"><Table className={densityTableClass(density)}><TableHeader>{table.getHeaderGroups().map(hg=>(<TableRow key={hg.id}>{hg.headers.map(h=>(<TableHead key={h.id} className={h.column.id==='aksi'?STICKY_ACTION_HEAD:h.column.id==='pilih'?'w-10':undefined} aria-sort={h.column.getIsSorted()==='asc'?'ascending':h.column.getIsSorted()==='desc'?'descending':undefined}>{flexRender(h.column.columnDef.header,h.getContext())}</TableHead>))}</TableRow>))}</TableHeader>
+  <TableBody>{table.getRowModel().rows.map(row=>(<TableRow key={row.id}>{row.getVisibleCells().map(cell=>(<TableCell key={cell.id} className={cell.column.id==='aksi'?STICKY_ACTION_CELL:undefined}>{flexRender(cell.column.columnDef.cell,cell.getContext())}</TableCell>))}</TableRow>))}</TableBody></Table></div>
   {/* Mobile (<md): kartu per baris, tanpa geser horizontal; checkbox bulk & aksi sama seperti desktop */}
   <div className="space-y-3 md:hidden">
    {canWa&&eligibleRows.length>0?<label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input type="checkbox" className="h-5 w-5 accent-primary" aria-label="Pilih semua tagihan belum lunas di halaman ini" checked={allSelected} onChange={(e:any)=>setSelected(e.target.checked?eligibleRows.map((r:any)=>r.id):[])}/>Pilih semua belum lunas ({eligibleRows.length})</label>:null}
@@ -105,7 +129,7 @@ function Inner(){
     {paid?<p className="mt-1 text-xs text-muted-foreground">Lunas {formatTanggalWaktu(r.tanggal_bayar||r.tanggal_lunas)} • {labelMetode(r.metode)}{r.admin_name?' • oleh '+r.admin_name:''}</p>:null}
     <div className="mt-3 [&>div]:flex-wrap [&>div]:justify-start [&_button]:min-h-11"><InvoiceActions row={r} canAdmin={canAdmin} canWa={canWa}/></div>
    </div>); })}
-  </div><Pagination basePath="/invoices" params={{ ...(filter?{filter}:{}), ...(q?{q}:{}), ...(periode?{periode}:{}) }} page={cur} perPage={perPage} total={total} /></>}
+  </div><Pagination basePath="/invoices" params={{ ...(filter?{filter}:{}), ...(q?{q}:{}), ...(periode?{periode}:{}), ...(sort?{sort,dir}:{}) }} page={cur} perPage={perPage} total={total} /></>}
   </CardContent></Card>
   <Dialog open={confirmBulk} onOpenChange={(o:boolean)=>{ if(!bulkBusy) setConfirmBulk(o); }}>
    <DialogContent>

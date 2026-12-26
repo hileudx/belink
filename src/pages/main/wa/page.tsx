@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/client/api';
+import { useMe } from '@/lib/client/query';
 import * as React from 'react';
 import { useSearchParams } from '@/lib/router';
 import CategoryTabs from '@/components/shared/CategoryTabs';
@@ -22,17 +22,8 @@ const TABS = [
 function Inner() {
   const sp = useSearchParams()[0];
   const requested = sp?.get('tab') || '';
-  const [perms, setPerms] = React.useState<any>(null); // null = belum termuat
-
-  React.useEffect(() => {
-    apiFetch('/api/me', { credentials: 'same-origin' })
-      .then((r) => r.json())
-      .then((j: any) => {
-        const list = j?.permissions || [];
-        setPerms(j?.user?.role === 'super_admin' ? TABS.map((t) => t.cap) : list);
-      })
-      .catch(() => setPerms([]));
-  }, []);
+  const { data: me, isPending, isError } = useMe();
+  const perms = isPending ? null : isError ? [] : (me?.user?.role === 'super_admin' ? TABS.map((t) => t.cap) : (me?.permissions || []));
 
   if (perms === null) {
     return <p className="text-sm text-muted-foreground">Memuat…</p>;

@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/client/api';
+import { apiGet, useApiQuery } from '@/lib/client/query';
 import * as React from 'react';
 import { useSearchParams } from '@/lib/router';
 import { rupiah } from '@/lib/client/format';
@@ -33,11 +33,10 @@ function Inner(){
       : {periode:j.periode,batas_bayar:j.batas,scope:j.scope,wa:1});
   },[]);
 
-  // Muat awal dari parameter URL (bila ada).
-  React.useEffect(()=>{ let alive=true;
-    apiFetch('/api/invoices/massdata?'+initialQs,{credentials:'same-origin'}).then(async r=>{ const j=await r.json().catch(()=>({})); if(!alive)return; if(r.status===401){window.location.replace('/login');return;} if(r.status===403){window.location.replace('/dashboard');return;} if(!j.success){setErr(j.message||'Gagal memuat data.');return;} applyData(j,true); }).catch(()=>{ if(alive) setErr('Tidak dapat menghubungi server.'); });
-    return ()=>{alive=false;};
-  },[initialQs,applyData]);
+  // Muat awal dari parameter URL (bila ada) lewat TanStack Query.
+  const { data: initialData, error: initialErr } = useApiQuery(['invoices-massdata',initialQs], '/api/invoices/massdata?'+initialQs);
+  React.useEffect(()=>{ if(initialData) applyData(initialData,true); },[initialData,applyData]);
+  React.useEffect(()=>{ if(initialErr?.status===403) window.location.replace('/dashboard'); else if(initialErr) setErr(initialErr.message); },[initialErr]);
 
   const currentKey=fields?fields.periode+'|'+fields.scope:'';
   const stale=!!fields&&(!preview||preview.key!==currentKey);
@@ -51,12 +50,10 @@ function Inner(){
     if(!periodeBerubah&&fields.batas_bayar) qs.set('batas',fields.batas_bayar);
     setLoading(true); setPreviewErr('');
     try{
-      const r=await apiFetch('/api/invoices/massdata?'+qs.toString(),{credentials:'same-origin'});
-      const j=await r.json().catch(()=>({}));
+      const j=await apiGet('/api/invoices/massdata?'+qs.toString());
       if(seq!==seqRef.current) return; // respons lama, abaikan
-      if(!r.ok||!j.success){ setPreviewErr(j.message||'Gagal memperbarui pratinjau.'); return; }
       applyData(j,periodeBerubah);
-    }catch{ if(seq===seqRef.current) setPreviewErr('Tidak dapat menghubungi server untuk memperbarui pratinjau.'); }
+    }catch(e:any){ if(seq===seqRef.current) setPreviewErr(e?.status===0?'Tidak dapat menghubungi server untuk memperbarui pratinjau.':(e?.message||'Gagal memperbarui pratinjau.')); }
     finally{ if(seq===seqRef.current) setLoading(false); }
   },[fields,preview,applyData]);
 

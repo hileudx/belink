@@ -1,6 +1,12 @@
-// Refresh konten halaman tanpa reload total: MainLayout me-remount Outlet+AppShell,
-// <Toaster/> di luar layout tidak unmount sehingga toast sukses tetap tampil.
+import { queryClient } from '@/lib/client/query';
+
+// Refresh konten halaman tanpa reload total: invalidasi TanStack Query
+// (halaman aktif fetch ulang, data segar setelah mutasi) + event remount
+// Outlet/AppShell di MainLayout untuk form yang state awalnya dari data
+// server. <Toaster/> di luar layout tidak unmount sehingga toast sukses
+// tetap tampil. QueryClient di root, cache tidak ikut terbuang.
 export const REFRESH_EVENT = 'gobill:refresh';
-export function refreshPage() { window.dispatchEvent(new Event(REFRESH_EVENT)); }
-// ponytail: pengganti window.location.reload() lama yang membunuh toast; upgrade ke
-// React Query/invalidasi per-query bila data halaman mulai live-update.
+export function refreshPage() {
+  queryClient.invalidateQueries();
+  window.dispatchEvent(new Event(REFRESH_EVENT));
+}

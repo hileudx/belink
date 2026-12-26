@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/client/api';
+import { useApiQuery, useMe } from '@/lib/client/query';
 import * as React from 'react';
 import { useSearchParams } from '@/lib/router';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,10 +13,11 @@ import { Button } from '@/components/ui/button';
 function Inner(){
   const sp = useSearchParams()[0];
   const pg = sp?.get('page') || '';
-  const [d,setD]=React.useState<any>(null); const [err,setErr]=React.useState(''); const [canRegister,setCanRegister]=React.useState(false);
-  React.useEffect(()=>{ apiFetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then((j:any)=>{ const perms=j?.permissions||[]; setCanRegister(perms.includes('customers.register')||j?.user?.role==='super_admin'); }).catch(()=>{}); },[]);
-  React.useEffect(()=>{ const qs = new URLSearchParams(); if(pg) qs.set('page', pg);
-    apiFetch('/api/unmanaged/data' + (qs.toString() ? '?' + qs.toString() : ''),{credentials:'same-origin'}).then(async r=>{ const j=await r.json().catch(()=>({})); if(r.status===401){window.location.replace('/login');return;} if(!j.success){setErr(j.message||'Gagal memuat data.');return;} setD(j); }).catch(()=>setErr('Tidak dapat menghubungi server.')); },[pg]);
+  const { data: me } = useMe();
+  const canRegister = !!me && ((me.permissions||[]).includes('customers.register') || me.user?.role==='super_admin');
+  const qs = new URLSearchParams(); if(pg) qs.set('page', pg);
+  const { data: d, error: qErr } = useApiQuery(['unmanaged',pg], '/api/unmanaged/data' + (qs.toString() ? '?' + qs.toString() : ''));
+  const err = qErr ? qErr.message : '';
   const rows=d?.rows||[], down=d?.down||[], total=d?.total??rows.length, page=d?.page||1, perPage=d?.perPage||25;
   return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-xl font-semibold sm:text-2xl">PPPoE Belum Terdaftar</h1><p className="text-sm text-muted-foreground">Sesi PPPoE yang aktif di MikroTik tapi belum terdaftar.</p></div>
   {err?<p className="text-sm text-destructive">{err}</p>:null}

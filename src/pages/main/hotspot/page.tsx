@@ -1,4 +1,6 @@
 import { apiFetch } from '@/lib/client/api';
+import { useApiQuery } from '@/lib/client/query';
+import { useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 import { toast } from 'sonner';
 import { Link } from '@/lib/router';
@@ -63,9 +65,7 @@ function VoucherCard({ v, appName }: any) {
 }
 
 export default function Page() {
-  const [d, setD] = React.useState<any>(null);
-  const [err, setErr] = React.useState('');
-  const [appName, setAppName] = React.useState('Gobill');
+  const qc = useQueryClient();
   const [filters, setFilters] = React.useState({ q: '', status: '', router_id: '' });
   const [form, setForm] = React.useState({ router_id: '', package_id: '', jumlah: '10', mode: 'voucher', panjang: '6', prefix: '' });
   const [busy, setBusy] = React.useState(false);
@@ -77,36 +77,22 @@ export default function Page() {
   const setF = (k: string, v: string) => setForm((s: any) => ({ ...s, [k]: k === 'prefix' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : v }));
   const setFilter = (k: string, v: string) => { setFilters((s: any) => ({ ...s, [k]: v })); setPage(1); };
 
-  const load = React.useCallback(async () => {
-    try {
-      const qs = new URLSearchParams();
-      if (filters.q.trim()) qs.set('q', filters.q.trim());
-      if (filters.status) qs.set('status', filters.status);
-      if (filters.router_id) qs.set('router_id', filters.router_id);
-      qs.set('page', String(page));
-      const r = await apiFetch('/api/hotspot/data' + (qs.toString() ? '?' + qs.toString() : ''), { credentials: 'same-origin' });
-      const j = await r.json().catch(() => ({}));
-      if (r.status === 403) { window.location.replace('/dashboard'); return; }
-      if (!j.success) { setErr(j.message || 'Gagal memuat data.'); return; }
-      setErr('');
-      setD(j);
-      if (j.page && j.page !== page) setPage(j.page);
-      setForm((s: any) => ({
-        ...s,
-        router_id: s.router_id || String(j.routers?.[0]?.id || ''),
-        package_id: s.package_id || String(j.packages?.[0]?.id || ''),
-      }));
-    } catch { setErr('Tidak dapat menghubungi server.'); }
-  }, [filters, page]);
-
-  React.useEffect(() => {
-    const t = setTimeout(load, filters.q ? 350 : 0);
-    return () => clearTimeout(t);
-  }, [load]);
-
-  React.useEffect(() => {
-    apiFetch('/api/public-settings', { credentials: 'same-origin' }).then(r => r.json().catch(() => ({}))).then(j => { if (j?.app_name) setAppName(j.app_name); }).catch(() => {});
-  }, []);
+  // Debounce pencarian voucher 350ms seperti sebelumnya.
+  const [qDebounced, setQDebounced] = React.useState('');
+  React.useEffect(() => { const t = setTimeout(() => setQDebounced(filters.q.trim()), filters.q ? 350 : 0); return () => clearTimeout(t); }, [filters.q]);
+  const qs = new URLSearchParams();
+  if (qDebounced) qs.set('q', qDebounced);
+  if (filters.status) qs.set('status', filters.status);
+  if (filters.router_id) qs.set('router_id', filters.router_id);
+  qs.set('page', String(page));
+  const { data: d, error: qErr } = useApiQuery(['hotspot',qDebounced,filters.status,filters.router_id,page], '/api/hotspot/data?' + qs.toString());
+  const err = qErr && qErr.status !== 403 ? qErr.message : '';
+  React.useEffect(()=>{ if(qErr?.status===403) window.location.replace('/dashboard'); },[qErr]);
+  React.useEffect(()=>{ if(d?.page && d.page !== page) setPage(d.page); },[d?.page]);
+  React.useEffect(()=>{ if(d) setForm((s: any) => ({ ...s, router_id: s.router_id || String(d.routers?.[0]?.id || ''), package_id: s.package_id || String(d.packages?.[0]?.id || '') })); },[d]);
+  const { data: pub } = useApiQuery(['public-settings'], '/api/public-settings');
+  const appName = pub?.app_name || 'Gobill';
+  const load = () => qc.invalidateQueries({ queryKey: ['hotspot'] });
 
   const routers = d?.routers || [];
   const packages = d?.packages || [];

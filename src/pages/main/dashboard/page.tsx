@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/client/api';
+import { useApiQuery } from '@/lib/client/query';
 import * as React from 'react';
 import { Link } from '@/lib/router';
 import { formatTanggalWaktu } from '@/lib/client/format';
@@ -34,16 +34,8 @@ function StatCard({ label, value, hint, icon: Icon, href, tone }: any) {
 // Dashboard hanya ringkasan pelanggan (arahan pengguna 2026-12-24):
 // total, aktif, isolir, dan sesi PPPoE online pada sinkronisasi terakhir.
 export default function DashboardPage() {
-  const [d, setD] = React.useState<any>(null);
-  const [err, setErr] = React.useState('');
-  React.useEffect(() => {
-    apiFetch('/api/dashboard', { credentials: 'same-origin' }).then(async (r) => {
-      const j = await r.json().catch(() => ({}));
-      if (r.status === 401) { window.location.replace('/login'); return; }
-      if (!j.success) { setErr(j.message || 'Gagal memuat dashboard.'); return; }
-      setD(j);
-    }).catch(() => setErr('Tidak dapat menghubungi server.'));
-  }, []);
+  const { data: d, error: qErr } = useApiQuery(['dashboard'], '/api/dashboard');
+  const err = qErr ? (qErr.message === 'Gagal memuat data.' ? 'Gagal memuat dashboard.' : qErr.message) : '';
 
   const p = d?.pelanggan;
   const summary = p ? [
