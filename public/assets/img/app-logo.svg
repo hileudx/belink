@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 452 512" role="img" aria-label="Belink">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="0.55" stop-color="#0ea5e9"/>
+      <stop offset="1" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="skyLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="skyDeep" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0ea5e9"/>
+      <stop offset="1" stop-color="#0369a1"/>
+    </linearGradient>
+    <clipPath id="bShape">
+      <path d="M18 512V118C18 52 70 0 140 0h145c72 0 122 48 122 118 0 52-27 94-72 119 69 22 117 76 117 145 0 76-58 130-138 130H18Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#bShape)">
+    <rect width="452" height="512" fill="url(#sky)"/>
+    <!-- Upper lobe, lighter sky blue -->
+    <path d="M0 0h452v205c-58 48-130 80-214 98C158 320 74 292 0 224Z" fill="url(#skyLight)"/>
+    <!-- Signal arcs in negative space -->
+    <g fill="none">
+      <path d="M-62 111a285 285 0 0 1 392 274" stroke="#ffffff" stroke-width="46"/>
+      <path d="M-39 166a225 225 0 0 1 309 217" stroke="#bae6fd" stroke-width="42" opacity="0.9"/>
+      <path d="M-17 222a165 165 0 0 1 227 159" stroke="#ffffff" stroke-width="44"/>
+      <path d="M6 278a105 105 0 0 1 144 101" stroke="#7dd3fc" stroke-width="40" opacity="0.9"/>
+    </g>
+    <!-- Lower lobe overlaps arc ends, deeper sky blue -->
+    <path d="M452 198v314H86c62-58 104-132 122-218 78-16 162-48 244-96Z" fill="url(#skyDeep)"/>
+    <!-- Left stem overlapping the arcs -->
+    <path d="M0 132c78 20 132 84 132 172 0 86-46 158-114 208H0Z" fill="url(#skyDeep)"/>
+  </g>
+</svg>

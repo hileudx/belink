@@ -4,7 +4,7 @@ import { probeSession } from '@/lib/client/api';
 
 export default function LoginPage() {
   const [appName, setAppName] = React.useState('Gobill');
-  const [appLogo, setAppLogo] = React.useState('/assets/img/app-logo.webp?v=3');
+  const [appLogo, setAppLogo] = React.useState('/assets/img/app-logo.svg?v=4');
   const [state, setState] = React.useState<'checking' | 'login' | 'unavailable'>('checking');
   const [err, setErr] = React.useState('');
   const [retryKey, setRetryKey] = React.useState(0);
