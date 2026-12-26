@@ -1,5 +1,8 @@
 import { apiFetch } from '@/lib/client/api';
-import { useApiQuery } from '@/lib/client/query';
+import { apiSend, useApiMutation, useApiQuery } from '@/lib/client/query';
+import { useForm, useStore } from '@tanstack/react-form';
+import { FieldError, angkaRentang, wajib } from '@/lib/client/form';
+import { useSearchParams } from '@/lib/router';
 import { useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 import { toast } from 'sonner';
@@ -66,20 +69,25 @@ function VoucherCard({ v, appName }: any) {
 
 export default function Page() {
   const qc = useQueryClient();
-  const [filters, setFilters] = React.useState({ q: '', status: '', router_id: '' });
-  const [form, setForm] = React.useState({ router_id: '', package_id: '', jumlah: '10', mode: 'voucher', panjang: '6', prefix: '' });
-  const [busy, setBusy] = React.useState(false);
+  const [sp, setSp] = useSearchParams();
+  const [filters, setFilters] = React.useState({ q: sp?.get('q') || '', status: sp?.get('status') || '', router_id: sp?.get('router_id') || '' });
+  const voucherForm = useForm({ defaultValues: { router_id: '', package_id: '', jumlah: '10', mode: 'voucher', panjang: '6', prefix: '' },
+    onSubmit: async ({ value }) => { await generate(value); } });
+  const form = useStore(voucherForm.store, (st) => st.values);
+  const busy = useStore(voucherForm.store, (st) => st.isSubmitting);
   const [busyId, setBusyId] = React.useState(0);
   const [result, setResult] = React.useState<any>(null);
   const [printList, setPrintList] = React.useState<any[]>([]);
-  const [page, setPage] = React.useState(1);
+  const [page, setPageState] = React.useState(Number(sp?.get('page') || '1') || 1);
 
-  const setF = (k: string, v: string) => setForm((s: any) => ({ ...s, [k]: k === 'prefix' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : v }));
-  const setFilter = (k: string, v: string) => { setFilters((s: any) => ({ ...s, [k]: v })); setPage(1); };
+  const setF = (k: string, v: string) => voucherForm.setFieldValue(k as any, k === 'prefix' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : v);
+  const tulisUrl = (patch: Record<string, string>) => { const q2 = new URLSearchParams(sp?.toString() || ''); for (const [k, v] of Object.entries(patch)) { if (v && !(k === 'page' && v === '1')) q2.set(k, v); else q2.delete(k); } setSp(q2); };
+  const setPage = (n: number) => { setPageState(n); tulisUrl({ page: String(n) }); };
+  const setFilter = (k: string, v: string) => { setFilters((s: any) => ({ ...s, [k]: v })); setPageState(1); if (k !== 'q') tulisUrl({ [k]: v, page: '1' }); };
 
   // Debounce pencarian voucher 350ms seperti sebelumnya.
   const [qDebounced, setQDebounced] = React.useState('');
-  React.useEffect(() => { const t = setTimeout(() => setQDebounced(filters.q.trim()), filters.q ? 350 : 0); return () => clearTimeout(t); }, [filters.q]);
+  React.useEffect(() => { const t = setTimeout(() => { setQDebounced(filters.q.trim()); tulisUrl({ q: filters.q.trim(), page: '1' }); }, filters.q ? 350 : 0); return () => clearTimeout(t); }, [filters.q]);
   const qs = new URLSearchParams();
   if (qDebounced) qs.set('q', qDebounced);
   if (filters.status) qs.set('status', filters.status);
@@ -88,8 +96,8 @@ export default function Page() {
   const { data: d, error: qErr } = useApiQuery(['hotspot',qDebounced,filters.status,filters.router_id,page], '/api/hotspot/data?' + qs.toString());
   const err = qErr && qErr.status !== 403 ? qErr.message : '';
   React.useEffect(()=>{ if(qErr?.status===403) window.location.replace('/dashboard'); },[qErr]);
-  React.useEffect(()=>{ if(d?.page && d.page !== page) setPage(d.page); },[d?.page]);
-  React.useEffect(()=>{ if(d) setForm((s: any) => ({ ...s, router_id: s.router_id || String(d.routers?.[0]?.id || ''), package_id: s.package_id || String(d.packages?.[0]?.id || '') })); },[d]);
+  React.useEffect(()=>{ if(d?.page && d.page !== page) setPageState(d.page); },[d?.page]);
+  React.useEffect(()=>{ if(d) { if (!voucherForm.getFieldValue('router_id')) voucherForm.setFieldValue('router_id', String(d.routers?.[0]?.id || '')); if (!voucherForm.getFieldValue('package_id')) voucherForm.setFieldValue('package_id', String(d.packages?.[0]?.id || '')); } },[d]);
   const { data: pub } = useApiQuery(['public-settings'], '/api/public-settings');
   const appName = pub?.app_name || 'Gobill';
   const load = () => qc.invalidateQueries({ queryKey: ['hotspot'] });
@@ -100,9 +108,7 @@ export default function Page() {
   const canGenerate = d ? d.canGenerate !== false : false;
   const pickedPackage = packages.find((p: any) => String(p.id) === String(form.package_id));
 
-  async function generate(e: any) {
-    e.preventDefault();
-    setBusy(true);
+  async function generate(form: any) {
     try {
       const r = await apiFetch('/api/hotspot/generate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -117,7 +123,6 @@ export default function Page() {
       setPrintList(j.vouchers || []);
       load();
     } catch { toast.error('Gagal menghubungi server.'); }
-    finally { setBusy(false); }
   }
 
   async function copyText(text: string, msg = 'Disalin ke clipboard.') {
@@ -141,29 +146,20 @@ export default function Page() {
     setTimeout(() => window.print(), 60);
   }
 
+  const toggleMutation = useApiMutation((row: any) => apiSend(`/api/hotspot/${row.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ disabled: row.status === 'aktif' }) }), [['hotspot']]);
   async function toggle(row: any) {
     setBusyId(row.id);
-    try {
-      const r = await apiFetch(`/api/hotspot/${row.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ disabled: row.status === 'aktif' }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || j.success === false) { toast.error(j.message || 'Gagal mengubah voucher.'); return; }
-      toast.success(j.message || 'Status voucher diubah.');
-      load();
-    } catch { toast.error('Gagal menghubungi server.'); }
+    try { const j = await toggleMutation.mutateAsync(row); toast.success(j.message || 'Status voucher diubah.'); }
+    catch (e: any) { toast.error(e?.status ? (e.message || 'Gagal mengubah voucher.') : 'Gagal menghubungi server.'); }
     finally { setBusyId(0); }
   }
-
+  const removeMutation = useApiMutation((row: any) => apiSend(`/api/hotspot/${row.id}`, { method: 'DELETE' }), [['hotspot']]);
   async function remove(row: any) {
     setBusyId(row.id);
-    try {
-      const r = await apiFetch(`/api/hotspot/${row.id}`, { method: 'DELETE' });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || j.success === false) { toast.error(j.message || 'Gagal menghapus voucher.'); return; }
-      toast.success(j.message || 'Voucher dihapus.');
+    try { const j = await removeMutation.mutateAsync(row); toast.success(j.message || 'Voucher dihapus.');
       setPrintList((l: any[]) => l.filter((x: any) => x.id !== row.id));
-      setResult((res: any) => res ? { ...res, vouchers: (res.vouchers || []).filter((x: any) => x.id !== row.id) } : res);
-      load();
-    } catch { toast.error('Gagal menghubungi server.'); }
+      setResult((res: any) => res ? { ...res, vouchers: (res.vouchers || []).filter((x: any) => x.id !== row.id) } : res); }
+    catch (e: any) { toast.error(e?.status ? (e.message || 'Gagal menghapus voucher.') : 'Gagal menghubungi server.'); }
     finally { setBusyId(0); }
   }
 
@@ -191,17 +187,17 @@ export default function Page() {
         <Card className="print:hidden">
           <CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="h-4 w-4" />Generate Voucher</CardTitle><CardDescription>Voucher dibuat sebagai user hotspot di MikroTik sesuai profile &amp; durasi paket.</CardDescription></CardHeader>
           <CardContent>
-            <form onSubmit={generate} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void voucherForm.handleSubmit(); }} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" noValidate>
               <div className="space-y-1.5"><Label htmlFor="v-router">Router MikroTik</Label>
-                <Select value={form.router_id} onValueChange={v => setF('router_id', v)} disabled={!routers.length}><SelectTrigger id="v-router"><SelectValue placeholder="Pilih router" /></SelectTrigger>
-                  <SelectContent>{routers.map((r: any) => <SelectItem key={r.id} value={String(r.id)}>{r.lokasi_site || r.ip_address} ({r.ip_address})</SelectItem>)}</SelectContent></Select>
+                <voucherForm.Field name="router_id" validators={{ onSubmit: wajib('Router MikroTik') }}>{(field) => (<><Select value={field.state.value} onValueChange={v => field.handleChange(v)} disabled={!routers.length}><SelectTrigger id="v-router"><SelectValue placeholder="Pilih router" /></SelectTrigger>
+                  <SelectContent>{routers.map((r: any) => <SelectItem key={r.id} value={String(r.id)}>{r.lokasi_site || r.ip_address} ({r.ip_address})</SelectItem>)}</SelectContent></Select><FieldError field={field} /></>)}</voucherForm.Field>
               </div>
               <div className="space-y-1.5"><Label htmlFor="v-paket">Paket Hotspot</Label>
-                <Select value={form.package_id} onValueChange={v => setF('package_id', v)} disabled={!packages.length}><SelectTrigger id="v-paket"><SelectValue placeholder="Pilih paket" /></SelectTrigger>
+                <voucherForm.Field name="package_id" validators={{ onSubmit: wajib('Paket Hotspot') }}>{(field) => (<><Select value={field.state.value} onValueChange={v => field.handleChange(v)} disabled={!packages.length}><SelectTrigger id="v-paket"><SelectValue placeholder="Pilih paket" /></SelectTrigger>
                   <SelectContent>{packages.map((p: any) => <SelectItem key={p.id} value={String(p.id)}>{p.nama_paket} — {rupiah(p.harga)}{p.durasi ? ` • ${durasiLabel(p.durasi)}` : ''}</SelectItem>)}</SelectContent></Select>
-                {pickedPackage ? <p className="text-xs text-muted-foreground">Profile hotspot: {pickedPackage.profile_mikrotik || 'default'}{pickedPackage.durasi ? ` • limit-uptime ${pickedPackage.durasi}` : ' • mengikuti profile'}</p> : null}
+                {pickedPackage ? <p className="text-xs text-muted-foreground">Profile hotspot: {pickedPackage.profile_mikrotik || 'default'}{pickedPackage.durasi ? ` • limit-uptime ${pickedPackage.durasi}` : ' • mengikuti profile'}</p> : null}<FieldError field={field} /></>)}</voucherForm.Field>
               </div>
-              <div className="space-y-1.5"><Label htmlFor="v-jumlah">Jumlah Voucher</Label><Input id="v-jumlah" type="number" min="1" max="200" value={form.jumlah} onChange={e => setF('jumlah', e.target.value)} required /></div>
+              <voucherForm.Field name="jumlah" validators={{ onChange: angkaRentang('Jumlah Voucher', 1, 200), onSubmit: angkaRentang('Jumlah Voucher', 1, 200) }}>{(field) => (<div className="space-y-1.5"><Label htmlFor="v-jumlah">Jumlah Voucher</Label><Input id="v-jumlah" type="number" min="1" max="200" value={field.state.value} onBlur={field.handleBlur} onChange={e => field.handleChange(e.target.value)} aria-invalid={field.state.meta.errors.length > 0} /><FieldError field={field} /></div>)}</voucherForm.Field>
               <div className="space-y-1.5"><Label htmlFor="v-mode">Mode Kode</Label>
                 <Select value={form.mode} onValueChange={v => setF('mode', v)}><SelectTrigger id="v-mode"><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="voucher">Kode voucher (username = password)</SelectItem><SelectItem value="random">Username &amp; password berbeda</SelectItem></SelectContent></Select>

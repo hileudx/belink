@@ -1,6 +1,4 @@
-import { apiFetch } from '@/lib/client/api';
-import { useQueryClient } from '@tanstack/react-query';
-import { useApiQuery } from '@/lib/client/query';
+import { apiSend, useApiMutation, useApiQuery } from '@/lib/client/query';
 import * as React from 'react';
 import { toast } from 'sonner';
 import { RotateCcw } from 'lucide-react';
@@ -29,7 +27,6 @@ function Inner() {
   const sp = useSearchParams()[0];
   const q = sp?.get('q') || ''; const status = sp?.get('status') || ''; const tipe = sp?.get('tipe') || '';
   const page = Number(sp?.get('page') || '1') || 1;
-  const qc = useQueryClient();
   const [pending, setPending] = React.useState<number | null>(null);
   const [qInput, setQInput] = React.useState(q);
   React.useEffect(() => { setQInput(q); }, [q]);
@@ -40,17 +37,14 @@ function Inner() {
   const { data: d, error: qErr } = useApiQuery(['wa-logs',q,status,tipe,page], '/api/wa/logs/data?' + qs.toString());
   const err = qErr && qErr.status !== 403 ? qErr.message : '';
   React.useEffect(()=>{ if(qErr?.status===403) window.location.replace('/dashboard'); },[qErr]);
-  const load = () => qc.invalidateQueries({ queryKey: ['wa-logs'] });
 
+  const resendMutation = useApiMutation((r: any) => apiSend('/api/wa/logs/resend', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id }) }), [['wa-logs']]);
   async function resend(r: any) {
     if (pending !== null) return;
     setPending(r.id);
-    try {
-      const res = await apiFetch('/api/wa/logs/resend', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id }) });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok || j.success === false) { toast.error(j.message || 'Gagal kirim ulang.'); }
-      else { toast.success(j.message || 'Pesan terkirim ulang.'); load(); }
-    } catch { toast.error('Gagal menghubungi server.'); } finally { setPending(null); }
+    try { const j = await resendMutation.mutateAsync(r); toast.success(j.message || 'Pesan terkirim ulang.'); }
+    catch (e: any) { toast.error(e?.status ? (e.message || 'Gagal kirim ulang.') : 'Gagal menghubungi server.'); }
+    finally { setPending(null); }
   }
 
   const logs = d?.rows || [];

@@ -56,11 +56,16 @@ export async function apiSend<T = any>(url: string, init: RequestInit = {}): Pro
   return j as T;
 }
 
-export function useApiQuery<T = any>(key: QueryKey, url: string, enabled = true) {
+export function useApiQuery<T = any>(key: QueryKey, url: string, enabled = true, options?: { refetchInterval?: number | false; staleTime?: number }) {
   return useQuery<T, ApiError>({
     queryKey: key,
     queryFn: () => apiGet<T>(url),
     enabled,
+    refetchInterval: options?.refetchInterval,
+    // Polling status (mis. QR WA) berhenti di background agar tab tersembunyi
+    // tidak memanggil gateway terus-menerus.
+    refetchIntervalInBackground: false,
+    staleTime: options?.staleTime,
   });
 }
 
