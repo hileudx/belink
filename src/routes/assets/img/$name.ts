@@ -35,7 +35,7 @@ async function GET(req: Request, ctx: { params: Promise<{ name: string }> }) {
   if (session.status === 'unavailable') return new Response('Server sibuk, silakan coba lagi.', { status:503 });
   if (session.status !== 'ok' || !session.user) return new Response('Silakan login terlebih dahulu.', { status:401 });
 
-  const uploads = path.resolve(process.env.GOBILL_DATA_DIR || path.join(process.cwd(), 'data'), 'uploads');
+  const uploads = path.resolve(process.env.BELINK_DATA_DIR || path.join(process.cwd(), 'data'), 'uploads');
   try {
     const file = await fs.readFile(path.join(uploads, name));
     return new Response(file, { headers: { 'Content-Type': types[ext], 'Cache-Control':'private, max-age=3600', 'Vary':'Cookie', 'X-Content-Type-Options':'nosniff' } });

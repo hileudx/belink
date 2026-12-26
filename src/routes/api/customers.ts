@@ -34,7 +34,7 @@ async function savePhoto(file: File | null) {
   // metadata tidak ikut tanpa withMetadata(). Nama file dari CSPRNG.
   const out = await sharp(buf, { animated: false }).rotate().webp({ quality: 85 }).toBuffer();
   const name = `customer-${crypto.randomBytes(16).toString('hex')}.webp`;
-  const dir = path.resolve(process.env.GOBILL_DATA_DIR || path.join(process.cwd(), 'data'), 'uploads');
+  const dir = path.resolve(process.env.BELINK_DATA_DIR || path.join(process.cwd(), 'data'), 'uploads');
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, name), out, { mode: 0o600 });
   return `/assets/img/${name}`;

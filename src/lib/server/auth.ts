@@ -13,7 +13,7 @@ export type SessionUser = {
   session_version?: number;
 };
 
-const COOKIE = 'gobill_session';
+const COOKIE = 'belink_session';
 
 function secret(): string {
   const s = process.env.SESSION_SECRET || '';
@@ -273,7 +273,7 @@ export function hasCapability(u: SessionUser | null | undefined, key: string) {
 //   router lama tidak terbaca.
 //
 // Migrasi data lama (hanya-baca, lalu re-enkripsi otomatis):
-// - GOBILL_LEGACY_ROUTER_KEY: bila diisi pemilik dengan nilai kunci lama,
+// - BELINK_LEGACY_ROUTER_KEY: bila diisi pemilik dengan nilai kunci lama,
 //   kunci itu dipakai HANYA untuk membaca ciphertext lama. Begitu terbaca,
 //   password langsung dienkripsi ulang dengan kunci utama dan ditulis balik
 //   ke DB, jadi env ini boleh dihapus setelah semua router pernah diakses.
@@ -296,7 +296,7 @@ function encryptionKey() {
 // Kunci-kunci lama yang hanya boleh dipakai membaca, untuk migrasi satu kali.
 function legacyReadKeys(): Buffer[] {
   const keys: Buffer[] = [];
-  const legacy = process.env.GOBILL_LEGACY_ROUTER_KEY || '';
+  const legacy = process.env.BELINK_LEGACY_ROUTER_KEY || '';
   if (legacy) keys.push(sha256Key(legacy));
   // Transisi ke ENCRYPTION_KEY: data lama terenkripsi kunci turunan SESSION_SECRET.
   if (process.env.ENCRYPTION_KEY) keys.push(sha256Key(secret()));
@@ -366,7 +366,7 @@ export function decryptRouter(m: any) {
   }
   throw new Error(
     'Password router tersimpan tidak dapat didekripsi dengan kunci saat ini. ' +
-    'Bila password ini terenkripsi kunci lama, isi GOBILL_LEGACY_ROUTER_KEY dengan nilai kunci lama tersebut, restart aplikasi, lalu akses router ini sekali agar password dienkripsi ulang otomatis; setelah semua router termigrasi, hapus GOBILL_LEGACY_ROUTER_KEY. ' +
+    'Bila password ini terenkripsi kunci lama, isi BELINK_LEGACY_ROUTER_KEY dengan nilai kunci lama tersebut, restart aplikasi, lalu akses router ini sekali agar password dienkripsi ulang otomatis; setelah semua router termigrasi, hapus BELINK_LEGACY_ROUTER_KEY. ' +
     'Bila ENCRYPTION_KEY/SESSION_SECRET baru saja diganti, kembalikan nilai sebelumnya atau masukkan ulang password router ini lewat menu Router.',
   );
 }

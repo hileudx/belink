@@ -111,7 +111,7 @@ function normalizeRow(row: any): Row {
 export async function openDB() {
   if (sqlite || pgPool) return;
   const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
-  const forceSqlite = process.env.GOBILL_FORCE_SQLITE === '1';
+  const forceSqlite = process.env.BELINK_FORCE_SQLITE === '1';
   if (tursoUrl && !forceSqlite) {
     const token = process.env.TURSO_AUTH_TOKEN;
     if (!token) throw new Error('TURSO_DATABASE_URL disetel tapi TURSO_AUTH_TOKEN kosong');
@@ -131,14 +131,14 @@ export async function openDB() {
     console.log('[db] Postgres aktif');
     return;
   }
-  const dataDir = path.resolve(process.env.GOBILL_DATA_DIR || path.join(cwd(), 'data'));
+  const dataDir = path.resolve(process.env.BELINK_DATA_DIR || path.join(cwd(), 'data'));
   fs.mkdirSync(dataDir, { recursive: true });
-  const dbPath = path.join(dataDir, 'gobill.sqlite');
+  const dbPath = path.join(dataDir, 'belink.sqlite');
   sqlite = createClient({ url: 'file:' + dbPath });
   tursoMode = false;
   usePG = false;
   // Path DB tidak dilog utuh; cukup nama file untuk diagnosis.
-  console.log('[db] SQLite lokal: gobill.sqlite');
+  console.log('[db] SQLite lokal: belink.sqlite');
 }
 
 export async function queryAll(sqlText: string, params: any[] = [], internal = false): Promise<Row[]> {
@@ -370,8 +370,8 @@ async function seedAdminIfEmpty() {
   if (!c || Number(c.c) !== 0) return;
   const pw = process.env.ADMIN_PASSWORD || '';
   if (!pw) {
-    if (process.env.GOBILL_SEED_ADMIN123) {
-      console.error('[init] GOBILL_SEED_ADMIN123 sudah tidak didukung (password default dihapus demi keamanan). Isi ADMIN_PASSWORD (minimal 12 karakter) lalu restart untuk membuat super_admin pertama.');
+    if (process.env.BELINK_SEED_ADMIN123) {
+      console.error('[init] BELINK_SEED_ADMIN123 sudah tidak didukung (password default dihapus demi keamanan). Isi ADMIN_PASSWORD (minimal 12 karakter) lalu restart untuk membuat super_admin pertama.');
     } else {
       console.log('[init] Tabel users kosong dan ADMIN_PASSWORD tidak diset — user awal tidak dibuat.');
     }

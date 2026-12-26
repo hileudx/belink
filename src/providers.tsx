@@ -8,7 +8,7 @@ import { queryClient } from '@/lib/client/query';
 export default function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="gobill-theme" disableTransitionOnChange>
+      <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="belink-theme" disableTransitionOnChange>
         <TooltipProvider>
           {children}
           <Toaster richColors position="top-right" />

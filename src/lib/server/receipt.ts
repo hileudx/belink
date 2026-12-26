@@ -34,7 +34,7 @@ export async function renderReceipt(data:{number:string;paidDate:string;customer
   // Nama acak CSPRNG: nomor tagihan saja dapat ditebak, jadi tidak boleh
   // menjadi satu-satunya pembeda nama file kwitansi.
   const filename=`kwitansi-${safeName(data.number)}-${crypto.randomBytes(16).toString('hex')}.png`;
-  const directory=path.resolve(process.env.GOBILL_DATA_DIR || path.join(process.cwd(),'data'),'uploads');
+  const directory=path.resolve(process.env.BELINK_DATA_DIR || path.join(process.cwd(),'data'),'uploads');
   await fs.mkdir(directory,{recursive:true});
   const fullPath=path.join(directory,filename);
   await fs.writeFile(fullPath,png,{mode:0o600});

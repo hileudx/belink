@@ -2,12 +2,12 @@ import * as React from 'react';
 import { cn } from 'cn';
 
 // Mode kepadatan tabel pilihan pengguna, tersimpan di localStorage
-// (kunci `gobill:density`: "nyaman" | "padat") dan berlaku lintas halaman
+// (kunci `belink:density`: "nyaman" | "padat") dan berlaku lintas halaman
 // tabel yang memakainya (minimal Tagihan & Pelanggan). Perubahan disiarkan
 // lewat event kustom agar toggle lain di halaman yang sama ikut sinkron,
 // dan event `storage` agar tab lain ikut berubah.
-export const DENSITY_KEY = 'gobill:density';
-const DENSITY_EVENT = 'gobill:density-change';
+export const DENSITY_KEY = 'belink:density';
+const DENSITY_EVENT = 'belink:density-change';
 
 export function useTableDensity(): [string, (v: string) => void] {
   const [density, setDensityState] = React.useState('nyaman');

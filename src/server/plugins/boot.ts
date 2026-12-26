@@ -5,7 +5,7 @@ import { closeAllRemoteLocks, sweepRemoteNatOnStartup } from '../../lib/server/r
 // Padanan instrumentation.ts Belink Next: jalan sekali saat server
 // start (plugin Nitro), bukan per request. Cron memakai lease DB
 // sehingga job tidak dobel antar instance/restart; sweep NAT
-// mematikan rule BILLING-REMOTE orphan dari proses sebelumnya.
+// mematikan rule BELINK-REMOTE orphan dari proses sebelumnya.
 export default definePlugin((nitroApp) => {
   startCronScheduler()
   // Fire-and-forget agar router yang tidak terjangkau tidak menahan startup.

@@ -1,7 +1,7 @@
 // Start produksi TanStack Start + Nitro, pengganti
 // scripts/start-standalone.mjs era Next: baca .env di root repo
 // (tanpa menimpa env yang sudah diset PM2/shell), default
-// GOBILL_DATA_DIR=<repo>/data, lalu jalankan .output/server/index.mjs
+// BELINK_DATA_DIR=<repo>/data, lalu jalankan .output/server/index.mjs
 // sebagai child dan teruskan SIGINT/SIGTERM agar shutdown bersih
 // Nitro (hook shutdown/close: cron berhenti, NAT remote mati) jalan.
 import fs from 'node:fs';
@@ -29,7 +29,7 @@ const env = {
   ...process.env,
   HOSTNAME: process.env.HOSTNAME || '0.0.0.0',
   PORT: process.env.PORT || '3000',
-  GOBILL_DATA_DIR: process.env.GOBILL_DATA_DIR || path.join(root, 'data'),
+  BELINK_DATA_DIR: process.env.BELINK_DATA_DIR || path.join(root, 'data'),
 };
 const child = spawn(process.execPath, [path.join(root, '.output', 'server', 'index.mjs')], {
   cwd: root,
