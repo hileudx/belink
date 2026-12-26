@@ -8,19 +8,23 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { apiPost } from '@/components/shared/ui';
+import { useForm, useStore } from '@tanstack/react-form';
+import { TextField, wajib, nomorWa } from '@/lib/client/form';
 import { refreshPage } from '@/lib/refresh';
 
 export default function CustomerEditForm({ row, routers, packages }: any) {
   const [open, setOpen] = React.useState(false);
-  const [form, setForm] = React.useState({ name: row.nama_pelanggan || '', address: row.alamat || '', phone: row.whatsapp || '', username_pppoe: row.pppoe_username || '', router_id: row.router_id ? String(row.router_id) : '', package_id: row.package_id ? String(row.package_id) : '', status: row.status || 'aktif' });
+  const awal = { name: row.nama_pelanggan || '', address: row.alamat || '', phone: row.whatsapp || '', username_pppoe: row.pppoe_username || '', router_id: row.router_id ? String(row.router_id) : '', package_id: row.package_id ? String(row.package_id) : '', status: row.status || 'aktif' };
+  const tform = useForm({ defaultValues: awal, onSubmit: async () => { await save(); } });
+  const form = useStore(tform.store, (s: any) => s.values);
   const [fotoBaru, setFotoBaru] = React.useState<File | null>(null);
   const [fotoPreview, setFotoPreview] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [confirmIsolir, setConfirmIsolir] = React.useState(false);
   const fotoInputRef = React.useRef<HTMLInputElement | null>(null);
-  const set = (k: string, v: string) => setForm((f: any) => ({ ...f, [k]: v }));
+  const set = (k: string, v: string) => tform.setFieldValue(k as any, v);
   function resetForm() {
-    setForm({ name: row.nama_pelanggan || '', address: row.alamat || '', phone: row.whatsapp || '', username_pppoe: row.pppoe_username || '', router_id: row.router_id ? String(row.router_id) : '', package_id: row.package_id ? String(row.package_id) : '', status: row.status || 'aktif' });
+    tform.reset(awal);
     if (fotoPreview) URL.revokeObjectURL(fotoPreview);
     setFotoBaru(null);
     setFotoPreview('');
@@ -41,8 +45,10 @@ export default function CustomerEditForm({ row, routers, packages }: any) {
 
   // Mengisolir pelanggan yang sebelumnya aktif wajib dikonfirmasi dulu:
   // dialog menyebut nama pelanggan dan akibat koneksinya diputus.
-  function onSubmit(e: any) {
+  async function onSubmit(e: any) {
     e.preventDefault();
+    await tform.validateAllFields('change');
+    if (!tform.state.isValid) { tform.setFieldMeta('name', (m: any) => ({ ...m, isTouched: true })); return; }
     if (form.status === 'isolir' && row.status !== 'isolir') { setConfirmIsolir(true); return; }
     void save();
   }
@@ -92,11 +98,11 @@ export default function CustomerEditForm({ row, routers, packages }: any) {
           <DialogTitle>Edit Pelanggan — {row.nama_pelanggan}</DialogTitle>
           <DialogDescription>Ubah data pelanggan, koneksi, paket, dan foto rumah.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div className="space-y-1.5"><Label htmlFor="ce-name">Nama</Label><Input id="ce-name" value={form.name} onChange={e => set('name', e.target.value)} required /></div>
-          <div className="space-y-1.5"><Label htmlFor="ce-address">Alamat</Label><Input id="ce-address" value={form.address} onChange={e => set('address', e.target.value)} /></div>
-          <div className="space-y-1.5"><Label htmlFor="ce-phone">WhatsApp</Label><Input id="ce-phone" value={form.phone} onChange={e => set('phone', e.target.value)} /></div>
-          <div className="space-y-1.5"><Label htmlFor="ce-pppoe">ID Pelanggan / Username PPPoE</Label><Input id="ce-pppoe" value={form.username_pppoe} onChange={e => set('username_pppoe', e.target.value)} /></div>
+        <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          <TextField form={tform} name="name" id="ce-name" label="Nama" validators={{onChange:wajib('Nama')}}/>
+          <TextField form={tform} name="address" id="ce-address" label="Alamat"/>
+          <TextField form={tform} name="phone" id="ce-phone" label="WhatsApp" validators={{onChange:nomorWa}}/>
+          <TextField form={tform} name="username_pppoe" id="ce-pppoe" label="ID Pelanggan / Username PPPoE"/>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5"><Label>Router</Label><Select value={form.router_id || undefined} onValueChange={v => set('router_id', v)}><SelectTrigger><SelectValue placeholder="Pilih router" /></SelectTrigger><SelectContent>{routers.map((r: any) => <SelectItem key={r.id} value={String(r.id)}>{r.lokasi_site || r.ip_address}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-1.5"><Label>Paket</Label><Select value={form.package_id || undefined} onValueChange={v => set('package_id', v)}><SelectTrigger><SelectValue placeholder="Pilih paket" /></SelectTrigger><SelectContent>{packages.map((p: any) => <SelectItem key={p.id} value={String(p.id)}>{p.nama_paket}</SelectItem>)}</SelectContent></Select></div>
