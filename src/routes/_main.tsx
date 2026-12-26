@@ -13,7 +13,7 @@ function MainLayout() {
   const [ready, setReady] = React.useState(false);
   const [bootErr, setBootErr] = React.useState('');
   const [appName, setAppName] = React.useState('Gobill');
-  const [appLogo, setAppLogo] = React.useState('/assets/img/app-logo.webp?v=3');
+  const [appLogo, setAppLogo] = React.useState('/assets/img/app-logo.svg?v=4');
   const [refreshKey, setRefreshKey] = React.useState(0);
   const [bootKey, setBootKey] = React.useState(0);
 

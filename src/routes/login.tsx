@@ -12,7 +12,7 @@ export const Route = createFileRoute('/login')({ component: LoginPage });
 
 function LoginPage() {
   const [appName, setAppName] = React.useState('Gobill');
-  const [appLogo, setAppLogo] = React.useState('/assets/img/app-logo.webp?v=3');
+  const [appLogo, setAppLogo] = React.useState('/assets/img/app-logo.svg?v=4');
   React.useEffect(() => {
     fetch('/api/public-settings', { credentials: 'same-origin' })
       .then((r) => r.json().catch(() => ({})))
