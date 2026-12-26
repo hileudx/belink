@@ -4,7 +4,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 // Daftar secret PPPoE dari MikroTik bisa ratusan baris (satu router = ratusan
 // pelanggan). Daftar ini dirender virtual: hanya baris yang terlihat yang
 // dibuat di DOM, jadi dropdown tetap ringan walau secret-nya ribuan.
-// Tabel utama GoBill tidak memakai Virtual karena sudah berpaginasi 25/halaman.
+// Tabel utama Belink tidak memakai Virtual karena sudah berpaginasi 25/halaman.
 export default function SecretPicker({ secrets, filter, onPick }: { secrets: any[]; filter: string; onPick: (name: string) => void }) {
   const parentRef = React.useRef<HTMLDivElement | null>(null);
   const q = filter.trim().toLowerCase();

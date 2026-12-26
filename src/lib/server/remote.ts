@@ -10,7 +10,7 @@ import type { SessionUser } from './auth';
 //
 // Tradeoff keamanan yang disadari pemilik: selama sesi aktif, port
 // itu terbuka ke modem pelanggan bagi siapa pun yang tahu alamatnya
-// (tidak ada token/login GoBill di jalur ini, NAT tidak dibatasi
+// (tidak ada token/login Belink di jalur ini, NAT tidak dibatasi
 // src-address karena IP browser operator berbeda dari server).
 // Mitigasinya: lock satu sesi per router, sesi 5 menit (klik Remote
 // lagi untuk memperpanjang, batas keras 30 menit), rule dimatikan
@@ -45,11 +45,11 @@ export type RemoteLock = {
   closePromise?: Promise<boolean>;
 };
 type RemoteGlobal = typeof globalThis & {
-  __gobillRemoteLocks?: Map<number, RemoteLock>;
-  __gobillRemoteNatSwept?: boolean;
+  __belinkRemoteLocks?: Map<number, RemoteLock>;
+  __belinkRemoteNatSwept?: boolean;
 };
 const root = globalThis as RemoteGlobal;
-const locks = root.__gobillRemoteLocks ||= new Map<number, RemoteLock>();
+const locks = root.__belinkRemoteLocks ||= new Map<number, RemoteLock>();
 function alive(lock: RemoteLock) { return Date.now() < lock.expiresAt; }
 
 function isRemoteRule(rule: any) {
@@ -67,7 +67,7 @@ async function ensureNat(client: ReturnType<typeof routerOS>, remotePort: number
     const trap = rosTrap(removed); if (trap) throw new Error(`Gagal hapus rule remote lama: ${trap}`);
   }
   // Tanpa src-address: yang membuka URL adalah browser operator,
-  // bukan server GoBill, jadi membatasi ke IP server justru membuat
+  // bukan server Belink, jadi membatasi ke IP server justru membuat
   // URL direct tidak kebuka.
   const params: Record<string, string> = {
     chain: 'dstnat', action: 'dst-nat', protocol: 'tcp',
@@ -126,12 +126,12 @@ function sweepExpiredLocks(exceptRouterId?: number) {
 // Dipanggil sekali saat server start (instrumentation.ts): tidak ada
 // lock hidup di proses baru, jadi rule BILLING-REMOTE yang masih
 // enabled adalah orphan dari proses sebelumnya (restart/crash) dan
-// dimatikan. Konsekuensi: jangan jalankan >1 instance GoBill terhadap
+// dimatikan. Konsekuensi: jangan jalankan >1 instance Belink terhadap
 // router yang sama — instance yang baru start akan mematikan NAT
 // sesi instance lain (lock memang sudah in-memory per proses).
 export async function sweepRemoteNatOnStartup() {
-  if (root.__gobillRemoteNatSwept) return;
-  root.__gobillRemoteNatSwept = true;
+  if (root.__belinkRemoteNatSwept) return;
+  root.__belinkRemoteNatSwept = true;
   try {
     const routers = await queryAll('SELECT * FROM routers');
     await Promise.allSettled(routers.map(async (router: any) => { await tryDisableNat(router); }));
@@ -195,7 +195,7 @@ export async function startRemote(routerId: number, username: string, targetIP: 
       throw new Error(`Port remote router ini (${remotePort}) tidak aman dipakai. ${portError} Ubah di menu Router lalu coba lagi.`);
     lock.router = router; lock.remotePort = remotePort;
     // NAT SELALU dipasang: yang harus bisa menjangkau modem adalah
-    // browser operator lewat IP MikroTik, bukan server GoBill —
+    // browser operator lewat IP MikroTik, bukan server Belink —
     // server bisa reach modem langsung tidak membantu browser.
     const client = routerOS(router, 5000);
     if (!await client.connect()) throw new Error(`Gagal konek ke MikroTik ${router.ip_address}`);

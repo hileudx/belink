@@ -14,13 +14,13 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'GoBill' },
-      { name: 'description', content: 'GoBill' },
+      { title: 'Belink' },
+      { name: 'description', content: 'Belink' },
     ],
   }),
   shellComponent: RootDocument,
   component: RootComponent,
-  // Padanan app/error.tsx, app/loading.tsx, app/not-found.tsx GoBill.
+  // Padanan app/error.tsx, app/loading.tsx, app/not-found.tsx Belink.
   errorComponent: ErrorPage,
   pendingComponent: LoadingPage,
   notFoundComponent: NotFoundPage,

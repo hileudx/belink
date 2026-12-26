@@ -35,7 +35,7 @@ src = src
     "import { queryExec, queryOne } from './db';",
     'const queryExec = async () => ({ changes: 0 }); const queryOne = async () => null;',
   );
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gobill-auth-test-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'belink-auth-test-'));
 const modPath = path.join(tmp, 'auth.ts');
 fs.writeFileSync(modPath, src);
 const auth = await import(pathToFileURL(modPath).href);

@@ -57,7 +57,7 @@ src = src
   .replace("import type { SessionUser } from './auth';", 'type SessionUser = any;');
 assert.ok(!src.includes("from './db'") && !src.includes("from './routeros'"), 'stub terpasang');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gobill-remote-direct-test-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'belink-remote-direct-test-'));
 const modPath = path.join(tmp, 'remote.ts');
 fs.writeFileSync(modPath, src);
 const remote = await import(pathToFileURL(modPath).href);

@@ -60,7 +60,7 @@ function VoucherCard({ v, appName }: any) {
       )}
       <div className="mt-2 h-4 opacity-70" style={{ background: 'repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px, currentColor 5px 6px, transparent 6px 10px)' }} />
       <div className="mt-1 flex items-center justify-between text-[10px] text-muted-foreground">
-        <span>{appName || 'Gobill'}</span>
+        <span>{appName || 'Belink'}</span>
         <span>{formatTanggalWaktu(v.created_at, '')}</span>
       </div>
     </div>
@@ -99,7 +99,7 @@ export default function Page() {
   React.useEffect(()=>{ if(d?.page && d.page !== page) setPageState(d.page); },[d?.page]);
   React.useEffect(()=>{ if(d) { if (!voucherForm.getFieldValue('router_id')) voucherForm.setFieldValue('router_id', String(d.routers?.[0]?.id || '')); if (!voucherForm.getFieldValue('package_id')) voucherForm.setFieldValue('package_id', String(d.packages?.[0]?.id || '')); } },[d]);
   const { data: pub } = useApiQuery(['public-settings'], '/api/public-settings');
-  const appName = pub?.app_name || 'Gobill';
+  const appName = pub?.app_name || 'Belink';
   const load = () => qc.invalidateQueries({ queryKey: ['hotspot'] });
 
   const routers = d?.routers || [];

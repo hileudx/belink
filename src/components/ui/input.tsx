@@ -1,8 +1,8 @@
 import * as React from "react"
 import { cn } from "cn"
 
-// Input GoBill, elemen <input> biasa agar
-// kompatibel dengan semua pemakaian yang ada di halaman GoBill.
+// Input Belink, elemen <input> biasa agar
+// kompatibel dengan semua pemakaian yang ada di halaman Belink.
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <input

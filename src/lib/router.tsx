@@ -1,4 +1,4 @@
-// Abstraksi router GoBill di atas TanStack Router (migrasi tahap 1).
+// Abstraksi router Belink di atas TanStack Router (migrasi tahap 1).
 // API sama seperti versi Next (useRouter/useSearchParams/useLocation/Link/
 // Navigate) supaya pemakai di pages/components tidak disentuh. Href string
 // bebas ("/customers?status=aktif") dipecah jadi to + search object.

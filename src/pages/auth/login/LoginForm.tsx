@@ -1,4 +1,4 @@
-// Form login: username/password ke API GoBill, tanpa forgot-password/sign-up.
+// Form login: username/password ke API Belink, tanpa forgot-password/sign-up.
 import { apiFetch } from '@/lib/client/api';
 import { useState } from 'react';
 import { useForm, useStore } from '@tanstack/react-form';

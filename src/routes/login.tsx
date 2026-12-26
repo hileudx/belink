@@ -1,4 +1,4 @@
-// Layout auth GoBill: latar dasar netral, lingkaran besar gradasi biru
+// Layout auth Belink: latar dasar netral, lingkaran besar gradasi biru
 // langit memenuhi kira-kira setengah layar dari atas. Logo di dalam
 // lingkaran, kartu login melintasi tepi lingkaran supaya tetap menyatu,
 // tidak full halaman. Biru langit terang, bukan biru tua.
@@ -11,7 +11,7 @@ import ThemeToggleButton from '@/components/layout/theme-toggler';
 export const Route = createFileRoute('/login')({ component: LoginPage });
 
 function LoginPage() {
-  const [appName, setAppName] = React.useState('Gobill');
+  const [appName, setAppName] = React.useState('Belink');
   const [appLogo, setAppLogo] = React.useState('/assets/img/app-logo.svg?v=4');
   React.useEffect(() => {
     fetch('/api/public-settings', { credentials: 'same-origin' })

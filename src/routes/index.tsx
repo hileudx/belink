@@ -1,4 +1,4 @@
-// Root redirect GoBill: probe sesi -> /dashboard atau /login.
+// Root redirect Belink: probe sesi -> /dashboard atau /login.
 import { createFileRoute } from '@tanstack/react-router';
 import * as React from 'react';
 import { probeSession } from '@/lib/client/api';

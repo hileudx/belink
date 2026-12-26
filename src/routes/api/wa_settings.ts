@@ -39,7 +39,7 @@ async function POST(req: Request) {
       return res;
     }
     testCooldown.set(u.id, now);
-    const result = await sendWa(0,'tes',phone,'Tes gateway WA GoBill: pesan ini menandakan konfigurasi benar.');
+    const result = await sendWa(0,'tes',phone,'Tes gateway WA Belink: pesan ini menandakan konfigurasi benar.');
     return json({ success:result.ok, message:result.message });
   }
   // Update parsial: hanya kunci yang dikirim yang diubah, kunci lain

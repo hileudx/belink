@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { json } from '@/lib/server/auth';
 
-const staticAppName = 'Gobill';
+const staticAppName = 'Belink';
 const staticAppLogo = '/assets/img/app-logo.svg?v=4';
 
 async function GET() {

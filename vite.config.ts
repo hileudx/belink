@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
   server: { port: 3101 },
-  // Chunk JS jangan di /assets: URL itu milik route aset GoBill
+  // Chunk JS jangan di /assets: URL itu milik route aset Belink
   // (/assets/img/:name, login-only) dan handler statis Nitro akan
   // menelan request-nya sebelum sampai server route.
   build: { assetsDir: 'static-assets' },

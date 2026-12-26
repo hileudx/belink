@@ -1,7 +1,7 @@
 import { QueryClient, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/client/api';
 
-// TanStack Query GoBill: satu QueryClient untuk seluruh aplikasi (di
+// TanStack Query Belink: satu QueryClient untuk seluruh aplikasi (di
 // Providers/root, di atas layout, sehingga cache selamat dari remount
 // refreshPage dan pindah halaman terasa instan).
 // staleTime 30 detik: data dianggap segar sebentar; mutasi menginvalidasi
@@ -25,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-// GET JSON pola GoBill: { success, message, ... }. 401 sudah diarahkan ke
+// GET JSON pola Belink: { success, message, ... }. 401 sudah diarahkan ke
 // /login oleh apiFetch; 403 diteruskan sebagai error agar pemanggil bisa
 // redirect ke /dashboard seperti perilaku lama.
 export async function apiGet<T = any>(url: string): Promise<T> {

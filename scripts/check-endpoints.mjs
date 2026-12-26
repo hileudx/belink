@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checker tahap 2: (1) setiap rujukan /api/... di UI punya server route;
 // (2) setiap handler punya gerbang auth (capability/user/sesi) atau masuk
-// daftar publik eksplisit GoBill. Satu endpoint lupa gerbang = gagal.
+// daftar publik eksplisit Belink. Satu endpoint lupa gerbang = gagal.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { listEndpoints, root } from './endpoint-manifest.mjs';

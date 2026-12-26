@@ -3,7 +3,7 @@ import LoginForm from './LoginForm';
 import { probeSession } from '@/lib/client/api';
 
 export default function LoginPage() {
-  const [appName, setAppName] = React.useState('Gobill');
+  const [appName, setAppName] = React.useState('Belink');
   const [appLogo, setAppLogo] = React.useState('/assets/img/app-logo.svg?v=4');
   const [state, setState] = React.useState<'checking' | 'login' | 'unavailable'>('checking');
   const [err, setErr] = React.useState('');
