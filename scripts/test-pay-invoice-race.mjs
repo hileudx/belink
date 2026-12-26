@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gobill-pay-test-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'belink-pay-test-'));
 const dbPath = path.join(dir, 'test.sqlite');
 
 function open() {

@@ -420,7 +420,7 @@ async function initDb() {
     if (missing.length) {
       throw new Error(
         `[init] Skema Postgres belum lengkap: tabel ${missing.join(', ')} tidak ditemukan. ` +
-        'GoBill mode Postgres tidak membuat skema inti otomatis. Buat skema inti ' +
+        'Belink mode Postgres tidak membuat skema inti otomatis. Buat skema inti ' +
         '(DDL setara jalur SQLite di lib/server/db.ts, sesuaikan tipe SERIAL/timestamp) ' +
         'atau pulihkan backup database, lalu restart aplikasi. Alternatif: kosongkan ' +
         'DATABASE_URL/SUPABASE_DB_URL untuk memakai SQLite lokal.',

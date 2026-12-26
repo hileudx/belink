@@ -1,4 +1,4 @@
-// Zona bisnis tunggal GoBill: Asia/Jakarta (WIB), eksplisit di aplikasi.
+// Zona bisnis tunggal Belink: Asia/Jakarta (WIB), eksplisit di aplikasi.
 //
 // Semua keputusan berbasis tanggal/jam bisnis — jatuh tempo & auto-isolir,
 // jadwal antrean WA, tanggal tagihan/pembayaran, last_check/last_seen —

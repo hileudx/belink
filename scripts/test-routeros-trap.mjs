@@ -17,7 +17,7 @@ let src = fs.readFileSync(path.join(repo, 'src/lib/server/routeros.ts'), 'utf8')
 src = src
   .replace("import { decryptRouter } from './auth';", 'const decryptRouter = (r) => r;')
   .replace("import { queryAll } from './db';", 'const queryAll = async () => [];');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gobill-ros-test-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'belink-ros-test-'));
 const modPath = path.join(tmp, 'routeros.ts');
 fs.writeFileSync(modPath, src);
 const { RouterOSClient, rosTrap } = await import(pathToFileURL(modPath).href);

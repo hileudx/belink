@@ -1,4 +1,4 @@
-// Sidebar aplikasi (shadcn Sidebar): data menu dari permission GoBill,
+// Sidebar aplikasi (shadcn Sidebar): data menu dari permission Belink,
 // Link router internal, ikon lucide.
 import * as React from "react";
 import {

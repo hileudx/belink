@@ -62,7 +62,7 @@ assert.ok(Number(autoUser.slice(8, 10)) <= 23 && Number(autoUser.slice(10, 12)) 
   && Number(autoUser.slice(12, 14)) <= 59, 'jam/menit/detik valid');
 // Geser 1 detik (pengaman tabrakan) tetap format sama dan berbeda.
 assert.notEqual(time.pppoeUsernameJakarta(1000), time.pppoeUsernameJakarta(0));
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gobill-s4-test-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'belink-s4-test-'));
 console.log('OK: password PPPoE default sama username, username otomatis YYYYMMDDHHMMSS.');
 
 // Index unik pppoe_username (SQL yang sama dengan lib/server/db.ts):

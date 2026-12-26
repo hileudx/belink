@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { queryOne } from '@/lib/server/db';
 import { checkSameOrigin, fail, ok, setSessionCookie } from '@/lib/server/auth';
 
-const dummyHash = bcrypt.hashSync('gobill-dummy-password-bukan-asli', 10);
+const dummyHash = bcrypt.hashSync('belink-dummy-password-bukan-asli', 10);
 
 // Rate-limit login (in-memory, satu instance):
 // - Bucket per IP+username dan per IP saja. TIDAK ada bucket per-username

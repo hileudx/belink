@@ -1,6 +1,6 @@
 // ESLint flat config pengganti eslint-config-next (migrasi TanStack tahap 1):
 // js recommended + typescript-eslint + react-hooks, aturan longgar yang sama
-// seperti GoBill (any lama = warning, bukan off).
+// seperti Belink (any lama = warning, bukan off).
 import js from '@eslint/js';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
@@ -19,7 +19,7 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': ['warn', { varsIgnorePattern: '^_', ignoreRestSiblings: true }],
       // Aturan react-hooks baru (v7) yang tidak ada di baseline
-      // eslint-config-next GoBill: warning agar terlihat, bukan error
+      // eslint-config-next Belink: warning agar terlihat, bukan error
       // yang memblokir, dan bukan dimatikan.
       'react-hooks/set-state-in-effect': 'warn',
       'react-hooks/purity': 'warn',

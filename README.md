@@ -1,12 +1,10 @@
-# GoBill (TanStack Start)
+# Belink
 
 Aplikasi billing ISP: pelanggan PPPoE, paket, router MikroTik,
 tagihan/pembayaran, WhatsApp gateway, OLT, topologi, dan voucher
-hotspot. Ini hasil migrasi GoBill dari Next.js ke
+hotspot. Dibangun dengan
 [TanStack Start](https://tanstack.com/start) (Vite + TanStack Router
-+ Nitro), dengan perilaku, URL, dan database yang sama persis
-dengan versi Next.js — database dan cookie sesi kompatibel,
-sehingga cutover dan rollback tidak mengusir pengguna.
++ Nitro).
 
 ## Stack
 

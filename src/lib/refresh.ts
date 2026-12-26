@@ -5,7 +5,7 @@ import { queryClient } from '@/lib/client/query';
 // Outlet/AppShell di MainLayout untuk form yang state awalnya dari data
 // server. <Toaster/> di luar layout tidak unmount sehingga toast sukses
 // tetap tampil. QueryClient di root, cache tidak ikut terbuang.
-export const REFRESH_EVENT = 'gobill:refresh';
+export const REFRESH_EVENT = 'belink:refresh';
 export function refreshPage() {
   queryClient.invalidateQueries();
   window.dispatchEvent(new Event(REFRESH_EVENT));

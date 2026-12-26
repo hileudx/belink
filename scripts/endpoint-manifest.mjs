@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// Route yang memang publik di GoBill (dipertahankan persis dari Next):
+// Route yang memang publik di Belink (dipertahankan persis dari Next):
 // login/logout (anti-CSRF + sesi sendiri), public-settings x2, system.
 export const PUBLIC = new Set([
   'POST /api/auth/login',

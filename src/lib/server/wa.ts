@@ -9,7 +9,7 @@ export function normalizeWaPhone(raw: string) {
   return d.length >= 9 && d.length <= 16 ? d : '';
 }
 export function waDefaultTemplate(key: string) {
-  if (key === 'wa_tpl_tagihan') return 'Halo {nama}, tagihan internet GoBill periode {periode} sebesar {nominal} telah terbit (No: {nomor}). Mohon dibayar sebelum {jatuh_tempo}. Terima kasih.';
+  if (key === 'wa_tpl_tagihan') return 'Halo {nama}, tagihan internet Belink periode {periode} sebesar {nominal} telah terbit (No: {nomor}). Mohon dibayar sebelum {jatuh_tempo}. Terima kasih.';
   if (key === 'wa_tpl_aktivasi') return 'Pelanggan yang terhormat,\nLayanan anda telah di Aktivasi\nNama : *{nama}*\nID : {ppp}\nSelamat menikmati layanan internet kami\nTerimakasih.\n_Pesan Otomatis Sistem_';
   return 'Terima kasih {nama}, pembayaran {nominal} untuk periode {periode} (No: {nomor}) telah kami terima pada {tanggal_lunas}. Petugas: {admin}.';
 }

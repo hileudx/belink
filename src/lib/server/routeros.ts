@@ -120,7 +120,7 @@ export class RouterOSClient {
     if (!this.socket || !this.reader) throw new Error('MikroTik tidak terhubung.');
     // .tag per perintah: kalimat respons membawa tag yang sama, sehingga
     // sisa kalimat perintah lain tidak bisa menggeser pembacaan ini.
-    const tag = `gobill-${++this.tagSeq}`;
+    const tag = `belink-${++this.tagSeq}`;
     const tagged = words.some(w => w.startsWith('.tag=')) ? words : [...words, `.tag=${tag}`];
     for (const w of tagged) await this.writeWord(w);
     await this.writeWord('');

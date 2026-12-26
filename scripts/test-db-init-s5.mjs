@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { createClient } from '@libsql/client';
 
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gobill-s5-test-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'belink-s5-test-'));
 process.env.GOBILL_FORCE_SQLITE = '1';
 process.env.GOBILL_DATA_DIR = tmp;
 delete process.env.TURSO_DATABASE_URL;
@@ -68,7 +68,7 @@ assert.ok(!/\.catch\(\(\) => \{\}\)/.test(initSrc),
 console.log('OK: initDb tanpa catch diam; cek skema Postgres + remediasi ada.');
 // Duplikat lama (tagihan pelanggan+periode sama): init TIDAK crash,
 // index gagal dibuat dengan peringatan keras yang menyebut indexnya.
-const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'gobill-s5-dup-'));
+const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'belink-s5-dup-'));
 const seed = createClient({ url: 'file:' + path.join(tmp2, 'gobill.sqlite') });
 await seed.execute(`CREATE TABLE invoices (
   id INTEGER PRIMARY KEY AUTOINCREMENT, nomor_tagihan TEXT NOT NULL UNIQUE,

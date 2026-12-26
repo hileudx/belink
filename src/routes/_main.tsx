@@ -1,4 +1,4 @@
-// Layout (main) GoBill: auth guard sesi + AppShell shadcn (sidebar/header/
+// Layout (main) Belink: auth guard sesi + AppShell shadcn (sidebar/header/
 // dark mode/⌘K). Logika sama seperti app/(main)/layout.tsx Next: cek
 // /api/me, 401 -> /login, retry 4x, refresh event me-remount shell.
 import { Outlet, createFileRoute } from '@tanstack/react-router';
@@ -12,7 +12,7 @@ function MainLayout() {
   const [user, setUser] = React.useState<any>(null);
   const [ready, setReady] = React.useState(false);
   const [bootErr, setBootErr] = React.useState('');
-  const [appName, setAppName] = React.useState('Gobill');
+  const [appName, setAppName] = React.useState('Belink');
   const [appLogo, setAppLogo] = React.useState('/assets/img/app-logo.svg?v=4');
   const [refreshKey, setRefreshKey] = React.useState(0);
   const [bootKey, setBootKey] = React.useState(0);

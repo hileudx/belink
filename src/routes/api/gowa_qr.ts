@@ -8,7 +8,7 @@ async function GET(req: Request) {
   const url = new URL(req.url);
   const action = url.searchParams.get('action') || 'status';
   if (action === 'status') return json({ success:true, mode:'gowa', status:await gowaStatus() });
-  if (action === 'logout' || action === 'stop') return json({ success:true,mode:'gowa',message:'Logout/hentikan device dari dashboard GOWA (GoBill hanya memakai API GOWA).' });
+  if (action === 'logout' || action === 'stop') return json({ success:true,mode:'gowa',message:'Logout/hentikan device dari dashboard GOWA (Belink hanya memakai API GOWA).' });
   if (action === 'image') {
     const link = url.searchParams.get('qr') || '';
     const base = (await getSetting('wa_api_url','')).replace(/\/+$/,'');

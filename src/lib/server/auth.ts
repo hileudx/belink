@@ -1,4 +1,4 @@
-// Adaptasi lib/server/auth.ts GoBill ke Request/Response standar web (tahap 2):
+// Adaptasi lib/server/auth.ts Belink ke Request/Response standar web (tahap 2):
 // logika, format token sesi, cookie, capability, anti-CSRF sama persis;
 // hanya NextRequest/NextResponse/cookies API yang diganti padanan web.
 import crypto from 'node:crypto';

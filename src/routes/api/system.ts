@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { json } from '@/lib/server/auth';
 async function GET() {
-  return json({success:true,message:'GoBill Next.js API aktif'});
+  return json({success:true,message:'Belink API aktif'});
 }
 
 // Server route TanStack Start: URL, method, status, dan badan respons
