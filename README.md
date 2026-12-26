@@ -52,6 +52,12 @@ npm run build
 pm2 restart belink --update-env
 ```
 
+Port sepenuhnya diatur dari `.env` (`PORT=...`, mis. `PORT=8080`);
+`ecosystem.config.cjs` tidak mengunci port. Bila `PORT` kosong/
+tidak ada di `.env`, default `3000`. Setelah mengganti port,
+restart dengan `pm2 restart belink --update-env` lalu `pm2 save`.
+Bila muncul `EADDRINUSE`, port pilihan masih dipakai proses lain.
+
 ## Konfigurasi
 
 Lihat `.env.example`. Yang wajib: `SESSION_SECRET` (32+ karakter

@@ -1,8 +1,10 @@
 // Konfigurasi PM2 untuk produksi TanStack Start + Nitro:
 // pm2 start ecosystem.config.cjs
-// Secret TIDAK ditulis di sini — file .env dibaca otomatis oleh
-// scripts/start.mjs. cwd mengikuti lokasi file ini, jadi repo boleh
-// diletakkan di folder mana pun di server.
+// Secret dan PORT TIDAK ditulis di sini — file .env dibaca otomatis
+// oleh scripts/start.mjs (PORT dari .env, default 3000 bila kosong),
+// jadi port bebas diganti di .env tanpa mengubah file ini. cwd
+// mengikuti lokasi file ini, jadi repo boleh diletakkan di folder
+// mana pun di server.
 module.exports = {
   apps: [
     {
@@ -21,7 +23,8 @@ module.exports = {
       kill_timeout: 10000,
       env: {
         NODE_ENV: 'production',
-        PORT: 3000,
+        // PORT sengaja tidak diset di sini: sepenuhnya dari .env
+        // (lihat scripts/start.mjs, default 3000 bila kosong).
       },
     },
   ],
