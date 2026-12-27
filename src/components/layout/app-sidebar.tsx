@@ -21,7 +21,7 @@ import {
   QrCode, FileText, ScrollText, Clock,
 } from "lucide-react";
 
-const ALL_PERMS = ['dashboard','customers.view','customers.register','customers.edit','customers.delete','customers.import','invoices.view','invoices.pay','invoices.mass','routers.view','routers.manage','packages.view','packages.manage','hotspot.view','hotspot.generate','users.view','users.manage','remote.customer','pppoe.view','topologi.view','topologi.manage','unmanaged.view','wa.send','wa.settings','wa.connect','wa.templates','wa.logs','wa.resend','wa.queue','cron.view','cron.run','mikrotik.test','olt.view','olt.manage'];
+const ALL_PERMS = ['dashboard','customers.view','customers.register','customers.edit','customers.delete','customers.import','invoices.view','invoices.pay','invoices.mass','routers.view','routers.manage','packages.view','packages.manage','hotspot.view','hotspot.generate','users.view','users.manage','remote.customer','pppoe.view','topologi.view','topologi.manage','unmanaged.view','wa.send','wa.settings','wa.connect','wa.templates','wa.logs','wa.resend','wa.queue','cron.view','cron.run','mikrotik.test','olt.view','olt.manage','profile.view'];
 
 export function canUser(user: any, k: string) {
   const perms = new Set(user.permissions || (user.role === 'super_admin' ? ALL_PERMS : []));
@@ -36,9 +36,8 @@ export function buildGroups(user: any) {
   const param = (search: string, key: string) => new URLSearchParams(search).get(key) || '';
 
   // Grup operasional harian di atas: pekerjaan kasir/teknisi tiap hari.
-  const harian: any[] = [
-    { href: '/dashboard', label: 'Dashboard', icon: Gauge, active: (p: string) => p === '/dashboard' },
-  ];
+  const harian: any[] = [];
+  if (can('dashboard')) harian.push({ href: '/dashboard', label: 'Dashboard', icon: Gauge, active: (p: string) => p === '/dashboard' });
   if (can('customers.view')) harian.push(
     { href: '/customers?status=aktif', label: 'Pelanggan Aktif', icon: UserCheck, active: (p: string, s: string) => p === '/customers' && param(s, 'status') === 'aktif' },
     { href: '/customers?status=isolir', label: 'Pelanggan Isolir', icon: UserX, active: (p: string, s: string) => p === '/customers' && param(s, 'status') === 'isolir' },

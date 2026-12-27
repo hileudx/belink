@@ -12,6 +12,7 @@ import { cn } from "cn";
 import { ChevronDown, CircleUserRound, LogOut, Settings } from "lucide-react";
 
 export default function UserDropdown({ user, loggingOut, onLogout }: any) {
+  const canProfile = user?.role === 'super_admin' || (user?.permissions || []).includes('profile.view');
   const [isOpen, setIsOpen] = React.useState(false);
   const initials = (user?.name || user?.username || "?")
     .split(" ")
@@ -53,6 +54,7 @@ export default function UserDropdown({ user, loggingOut, onLogout }: any) {
 
         <DropdownMenuSeparator />
 
+        {canProfile ? (<>
         <DropdownMenuItem asChild>
           <Link to="/profile">
             <CircleUserRound className="size-6" />
@@ -68,6 +70,7 @@ export default function UserDropdown({ user, loggingOut, onLogout }: any) {
         </DropdownMenuItem>
 
         <DropdownMenuSeparator />
+        </>) : null}
 
         <DropdownMenuItem
           disabled={loggingOut}

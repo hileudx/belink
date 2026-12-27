@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { json, requireUser } from '@/lib/server/auth';
+import { json, requireCap } from '@/lib/server/auth';
 
 async function GET(req: Request) {
-  const u = await requireUser(req);
+  const u = await requireCap(req, 'profile.view');
   if (u instanceof Response) return u;
   return json({ success: true, user: { id: u.id, username: u.username, name: u.name, role: u.role } });
 }
