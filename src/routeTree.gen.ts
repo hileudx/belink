@@ -14,6 +14,7 @@ import { Route as MainRouteImport } from './routes/_main'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MainCronRouteImport } from './routes/_main/cron'
 import { Route as MainDashboardRouteImport } from './routes/_main/dashboard'
+import { Route as MainDatabaseRouteImport } from './routes/_main/database'
 import { Route as MainHotspotRouteImport } from './routes/_main/hotspot'
 import { Route as MainOltRouteImport } from './routes/_main/olt'
 import { Route as MainPackagesRouteImport } from './routes/_main/packages'
@@ -65,6 +66,9 @@ import { Route as ApiCustomersIdRouteImport } from './routes/api/customers/$id'
 import { Route as ApiCustomersDetailRouteImport } from './routes/api/customers/detail'
 import { Route as ApiCustomersExportRouteImport } from './routes/api/customers/export'
 import { Route as ApiCustomersImportRouteImport } from './routes/api/customers/import'
+import { Route as ApiDatabaseDataRouteImport } from './routes/api/database/data'
+import { Route as ApiDatabaseExportRouteImport } from './routes/api/database/export'
+import { Route as ApiDatabaseImportRouteImport } from './routes/api/database/import'
 import { Route as ApiHotspotIdRouteImport } from './routes/api/hotspot/$id'
 import { Route as ApiHotspotDataRouteImport } from './routes/api/hotspot/data'
 import { Route as ApiHotspotGenerateRouteImport } from './routes/api/hotspot/generate'
@@ -115,6 +119,11 @@ const MainCronRoute = MainCronRouteImport.update({
 const MainDashboardRoute = MainDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => MainRoute,
+} as any)
+const MainDatabaseRoute = MainDatabaseRouteImport.update({
+  id: '/database',
+  path: '/database',
   getParentRoute: () => MainRoute,
 } as any)
 const MainHotspotRoute = MainHotspotRouteImport.update({
@@ -373,6 +382,21 @@ const ApiCustomersImportRoute = ApiCustomersImportRouteImport.update({
   path: '/import',
   getParentRoute: () => ApiCustomersRoute,
 } as any)
+const ApiDatabaseDataRoute = ApiDatabaseDataRouteImport.update({
+  id: '/api/database/data',
+  path: '/api/database/data',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDatabaseExportRoute = ApiDatabaseExportRouteImport.update({
+  id: '/api/database/export',
+  path: '/api/database/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDatabaseImportRoute = ApiDatabaseImportRouteImport.update({
+  id: '/api/database/import',
+  path: '/api/database/import',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHotspotIdRoute = ApiHotspotIdRouteImport.update({
   id: '/api/hotspot/$id',
   path: '/api/hotspot/$id',
@@ -514,6 +538,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/cron': typeof MainCronRoute
   '/dashboard': typeof MainDashboardRoute
+  '/database': typeof MainDatabaseRoute
   '/hotspot': typeof MainHotspotRoute
   '/olt': typeof MainOltRoute
   '/packages': typeof MainPackagesRoute
@@ -562,6 +587,9 @@ export interface FileRoutesByFullPath {
   '/api/customers/detail': typeof ApiCustomersDetailRoute
   '/api/customers/export': typeof ApiCustomersExportRoute
   '/api/customers/import': typeof ApiCustomersImportRoute
+  '/api/database/data': typeof ApiDatabaseDataRoute
+  '/api/database/export': typeof ApiDatabaseExportRoute
+  '/api/database/import': typeof ApiDatabaseImportRoute
   '/api/hotspot/$id': typeof ApiHotspotIdRoute
   '/api/hotspot/data': typeof ApiHotspotDataRoute
   '/api/hotspot/generate': typeof ApiHotspotGenerateRoute
@@ -598,6 +626,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/cron': typeof MainCronRoute
   '/dashboard': typeof MainDashboardRoute
+  '/database': typeof MainDatabaseRoute
   '/hotspot': typeof MainHotspotRoute
   '/olt': typeof MainOltRoute
   '/packages': typeof MainPackagesRoute
@@ -646,6 +675,9 @@ export interface FileRoutesByTo {
   '/api/customers/detail': typeof ApiCustomersDetailRoute
   '/api/customers/export': typeof ApiCustomersExportRoute
   '/api/customers/import': typeof ApiCustomersImportRoute
+  '/api/database/data': typeof ApiDatabaseDataRoute
+  '/api/database/export': typeof ApiDatabaseExportRoute
+  '/api/database/import': typeof ApiDatabaseImportRoute
   '/api/hotspot/$id': typeof ApiHotspotIdRoute
   '/api/hotspot/data': typeof ApiHotspotDataRoute
   '/api/hotspot/generate': typeof ApiHotspotGenerateRoute
@@ -684,6 +716,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_main/cron': typeof MainCronRoute
   '/_main/dashboard': typeof MainDashboardRoute
+  '/_main/database': typeof MainDatabaseRoute
   '/_main/hotspot': typeof MainHotspotRoute
   '/_main/olt': typeof MainOltRoute
   '/_main/packages': typeof MainPackagesRoute
@@ -732,6 +765,9 @@ export interface FileRoutesById {
   '/api/customers/detail': typeof ApiCustomersDetailRoute
   '/api/customers/export': typeof ApiCustomersExportRoute
   '/api/customers/import': typeof ApiCustomersImportRoute
+  '/api/database/data': typeof ApiDatabaseDataRoute
+  '/api/database/export': typeof ApiDatabaseExportRoute
+  '/api/database/import': typeof ApiDatabaseImportRoute
   '/api/hotspot/$id': typeof ApiHotspotIdRoute
   '/api/hotspot/data': typeof ApiHotspotDataRoute
   '/api/hotspot/generate': typeof ApiHotspotGenerateRoute
@@ -770,6 +806,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/cron'
     | '/dashboard'
+    | '/database'
     | '/hotspot'
     | '/olt'
     | '/packages'
@@ -818,6 +855,9 @@ export interface FileRouteTypes {
     | '/api/customers/detail'
     | '/api/customers/export'
     | '/api/customers/import'
+    | '/api/database/data'
+    | '/api/database/export'
+    | '/api/database/import'
     | '/api/hotspot/$id'
     | '/api/hotspot/data'
     | '/api/hotspot/generate'
@@ -854,6 +894,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/cron'
     | '/dashboard'
+    | '/database'
     | '/hotspot'
     | '/olt'
     | '/packages'
@@ -902,6 +943,9 @@ export interface FileRouteTypes {
     | '/api/customers/detail'
     | '/api/customers/export'
     | '/api/customers/import'
+    | '/api/database/data'
+    | '/api/database/export'
+    | '/api/database/import'
     | '/api/hotspot/$id'
     | '/api/hotspot/data'
     | '/api/hotspot/generate'
@@ -939,6 +983,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_main/cron'
     | '/_main/dashboard'
+    | '/_main/database'
     | '/_main/hotspot'
     | '/_main/olt'
     | '/_main/packages'
@@ -987,6 +1032,9 @@ export interface FileRouteTypes {
     | '/api/customers/detail'
     | '/api/customers/export'
     | '/api/customers/import'
+    | '/api/database/data'
+    | '/api/database/export'
+    | '/api/database/import'
     | '/api/hotspot/$id'
     | '/api/hotspot/data'
     | '/api/hotspot/generate'
@@ -1049,6 +1097,9 @@ export interface RootRouteChildren {
   ApiWa_templatesRoute: typeof ApiWa_templatesRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
+  ApiDatabaseDataRoute: typeof ApiDatabaseDataRoute
+  ApiDatabaseExportRoute: typeof ApiDatabaseExportRoute
+  ApiDatabaseImportRoute: typeof ApiDatabaseImportRoute
   ApiHotspotIdRoute: typeof ApiHotspotIdRoute
   ApiHotspotDataRoute: typeof ApiHotspotDataRoute
   ApiHotspotGenerateRoute: typeof ApiHotspotGenerateRoute
@@ -1104,6 +1155,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof MainDashboardRouteImport
+      parentRoute: typeof MainRoute
+    }
+    '/_main/database': {
+      id: '/_main/database'
+      path: '/database'
+      fullPath: '/database'
+      preLoaderRoute: typeof MainDatabaseRouteImport
       parentRoute: typeof MainRoute
     }
     '/_main/hotspot': {
@@ -1463,6 +1521,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCustomersImportRouteImport
       parentRoute: typeof ApiCustomersRoute
     }
+    '/api/database/data': {
+      id: '/api/database/data'
+      path: '/api/database/data'
+      fullPath: '/api/database/data'
+      preLoaderRoute: typeof ApiDatabaseDataRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/database/export': {
+      id: '/api/database/export'
+      path: '/api/database/export'
+      fullPath: '/api/database/export'
+      preLoaderRoute: typeof ApiDatabaseExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/database/import': {
+      id: '/api/database/import'
+      path: '/api/database/import'
+      fullPath: '/api/database/import'
+      preLoaderRoute: typeof ApiDatabaseImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/hotspot/$id': {
       id: '/api/hotspot/$id'
       path: '/api/hotspot/$id'
@@ -1658,6 +1737,7 @@ declare module '@tanstack/react-router' {
 interface MainRouteChildren {
   MainCronRoute: typeof MainCronRoute
   MainDashboardRoute: typeof MainDashboardRoute
+  MainDatabaseRoute: typeof MainDatabaseRoute
   MainHotspotRoute: typeof MainHotspotRoute
   MainOltRoute: typeof MainOltRoute
   MainPackagesRoute: typeof MainPackagesRoute
@@ -1683,6 +1763,7 @@ interface MainRouteChildren {
 const MainRouteChildren: MainRouteChildren = {
   MainCronRoute: MainCronRoute,
   MainDashboardRoute: MainDashboardRoute,
+  MainDatabaseRoute: MainDatabaseRoute,
   MainHotspotRoute: MainHotspotRoute,
   MainOltRoute: MainOltRoute,
   MainPackagesRoute: MainPackagesRoute,
@@ -1833,6 +1914,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWa_templatesRoute: ApiWa_templatesRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
+  ApiDatabaseDataRoute: ApiDatabaseDataRoute,
+  ApiDatabaseExportRoute: ApiDatabaseExportRoute,
+  ApiDatabaseImportRoute: ApiDatabaseImportRoute,
   ApiHotspotIdRoute: ApiHotspotIdRoute,
   ApiHotspotDataRoute: ApiHotspotDataRoute,
   ApiHotspotGenerateRoute: ApiHotspotGenerateRoute,

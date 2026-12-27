@@ -12,6 +12,8 @@ let sqlite: Client | null = null;
 let tursoMode = false;
 let inited = false;
 let initPromise: Promise<void> | null = null;
+let dbReplacing = false;
+let dbImportInFlight = false;
 
 function cwd() { return process.cwd(); }
 
@@ -363,7 +365,7 @@ export const defaultSettings: Record<string, string> = {
 };
 
 // Seed super_admin pertama hanya dari env pemilik. Tidak ada password default:
-// ADMIN_PASSWORD wajib >= 12 karakter bila dipakai seed. ADMIN_USERNAME
+// ADMIN_PASSWORD wajib >= 6 karakter bila dipakai seed. ADMIN_USERNAME
 // opsional (default "admin"). Hanya berjalan saat tabel users kosong.
 async function seedAdminIfEmpty() {
   const c = await queryOne('SELECT COUNT(*) as c FROM users', [], true);
@@ -371,14 +373,14 @@ async function seedAdminIfEmpty() {
   const pw = process.env.ADMIN_PASSWORD || '';
   if (!pw) {
     if (process.env.BELINK_SEED_ADMIN123) {
-      console.error('[init] BELINK_SEED_ADMIN123 sudah tidak didukung (password default dihapus demi keamanan). Isi ADMIN_PASSWORD (minimal 12 karakter) lalu restart untuk membuat super_admin pertama.');
+      console.error('[init] BELINK_SEED_ADMIN123 sudah tidak didukung (password default dihapus demi keamanan). Isi ADMIN_PASSWORD (minimal 6 karakter) lalu restart untuk membuat super_admin pertama.');
     } else {
       console.log('[init] Tabel users kosong dan ADMIN_PASSWORD tidak diset — user awal tidak dibuat.');
     }
     return;
   }
-  if (pw.length < 12) {
-    throw new Error('ADMIN_PASSWORD terlalu pendek untuk seed super_admin: minimal 12 karakter. Perbaiki env lalu restart aplikasi.');
+  if (pw.length < 6) {
+    throw new Error('ADMIN_PASSWORD terlalu pendek untuk seed super_admin: minimal 6 karakter. Perbaiki env lalu restart aplikasi.');
   }
   const username = (process.env.ADMIN_USERNAME || 'admin').trim();
   if (username.length < 3) {
@@ -640,9 +642,101 @@ async function initDb() {
 }
 
 export async function ensureDb() {
+  if (dbReplacing) throw new Error('Database sedang diganti (impor), coba lagi sebentar.');
   if (inited) return;
   if (!initPromise) {
     initPromise = initDb().then(() => { inited = true; }).catch((e) => { initPromise = null; throw e; });
   }
   await initPromise;
+}
+
+// ---------- impor / ekspor database SQLite lokal ----------
+// Hanya mode SQLite lokal (file belink.sqlite). Turso/Postgres: file DB
+// tidak ada di server ini, jadi ekspor/impor file ditolak di lapisan API.
+// Ekspor memakai VACUUM INTO: salinan konsisten satu file (termasuk data
+// WAL yang belum checkpoint), tanpa menyentuh .env/secret apa pun.
+// Impor: backup otomatis DB lama (VACUUM INTO folder backups/), tutup
+// koneksi, ganti file secara atomik (rename), buka ulang + initDb (migrasi
+// skema idempoten jalan seperti restart). Bila init DB baru gagal, file
+// backup dipulihkan dan DB lama dibuka lagi — aplikasi tidak tertinggal
+// tanpa database. Selama penggantian, ensureDb menolak request lain
+// (freshUser menerjemahkannya jadi 503 "server sibuk").
+
+export function localSqlitePaths(): { dataDir: string; dbPath: string } | null {
+  const forceSqlite = process.env.BELINK_FORCE_SQLITE === '1';
+  if (!forceSqlite && process.env.TURSO_DATABASE_URL?.trim()) return null;
+  if (!forceSqlite && (process.env.SUPABASE_DB_URL || process.env.DATABASE_URL)) return null;
+  const dataDir = path.resolve(process.env.BELINK_DATA_DIR || path.join(cwd(), 'data'));
+  return { dataDir, dbPath: path.join(dataDir, 'belink.sqlite') };
+}
+
+export function dbMode(): 'sqlite' | 'turso' | 'postgres' {
+  if (localSqlitePaths()) return 'sqlite';
+  return process.env.TURSO_DATABASE_URL?.trim() ? 'turso' : 'postgres';
+}
+
+async function vacuumInto(dest: string) {
+  await ensureDb();
+  if (!sqlite || tursoMode || usePG) throw new Error('Database bukan SQLite lokal.');
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  if (fs.existsSync(dest)) fs.rmSync(dest);
+  await sqlite.execute(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
+}
+
+export async function exportLocalSqlite(dest: string): Promise<number> {
+  if (dbReplacing) throw new Error('Database sedang diganti, coba lagi sebentar.');
+  await vacuumInto(dest);
+  return fs.statSync(dest).size;
+}
+
+function closeSqliteClient() {
+  try { sqlite?.close(); } catch { /* sudah tertutup */ }
+  sqlite = null;
+  inited = false;
+  initPromise = null;
+}
+
+function swapDbFile(src: string, dbPath: string, keepSrc = false) {
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    try { fs.rmSync(dbPath + suffix, { force: true }); } catch { /* abaikan */ }
+  }
+  if (keepSrc) { fs.copyFileSync(src, dbPath); return; }
+  try {
+    fs.renameSync(src, dbPath);
+  } catch {
+    fs.copyFileSync(src, dbPath);
+    fs.rmSync(src, { force: true });
+  }
+}
+
+// Ganti DB lokal dengan file src (sudah divalidasi pemanggil).
+// Mengembalikan path backup DB lama. Melempar error setelah rollback
+// bila DB baru gagal dibuka/diinisialisasi.
+export async function importLocalSqlite(src: string, backupPath: string): Promise<{ backupPath: string }> {
+  const paths = localSqlitePaths();
+  if (!paths) throw new Error('Database bukan SQLite lokal.');
+  if (dbImportInFlight) throw new Error('Impor database lain sedang berjalan.');
+  dbImportInFlight = true;
+  try {
+    await vacuumInto(backupPath);
+    dbReplacing = true;
+    closeSqliteClient();
+    swapDbFile(src, paths.dbPath);
+    dbReplacing = false;
+    try {
+      await ensureDb();
+    } catch (e) {
+      // Rollback: pulihkan backup, buka DB lama lagi.
+      dbReplacing = true;
+      closeSqliteClient();
+      swapDbFile(backupPath, paths.dbPath, true);
+      dbReplacing = false;
+      await ensureDb();
+      throw new Error(`Database impor gagal dibuka (${(e as Error)?.message || e}). Database lama dipulihkan dari backup.`);
+    }
+    return { backupPath };
+  } finally {
+    dbReplacing = false;
+    dbImportInFlight = false;
+  }
 }

@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { queryExec, queryOne } from '@/lib/server/db';
 import { fail, ok, requireCap, validRoles, parsePermissions, permissionDefs } from '@/lib/server/auth';
 
-const MIN_PASSWORD = 10;
+const MIN_PASSWORD = 6;
 
 function canManageRole(actor: any, targetRole: string) {
   if (actor?.role === 'super_admin') return true;

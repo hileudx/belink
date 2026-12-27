@@ -19,7 +19,7 @@ export default function ProfileForms({ user }: any) {
     <CardHeader><CardTitle>Ubah Password</CardTitle><CardDescription>{user.name} ({user.username})</CardDescription></CardHeader>
     <CardContent><form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void form.handleSubmit(); }} className="space-y-3" noValidate>
       <TextField form={form} name="old_password" id="pf-old" label="Password Lama" type="password" autoComplete="current-password" validators={{ onChange: wajib('Password Lama'), onSubmit: wajib('Password Lama') }} />
-      <TextField form={form} name="new_password" id="pf-new" label="Password Baru" type="password" autoComplete="new-password" validators={{ onChange: minKarakter('Password baru', 10), onSubmit: minKarakter('Password baru', 10) }} />
+      <TextField form={form} name="new_password" id="pf-new" label="Password Baru (minimal 6 karakter)" type="password" autoComplete="new-password" validators={{ onChange: minKarakter('Password baru', 6), onSubmit: minKarakter('Password baru', 6) }} />
       <TextField form={form} name="confirm_password" id="pf-conf" label="Konfirmasi Password Baru" type="password" autoComplete="new-password" validators={{ onChange: cocok, onSubmit: cocok }} />
       <Button type="submit" disabled={b}>{b ? <Loader2 className="animate-spin" /> : null}Ubah Password</Button>
     </form></CardContent></Card></div>);

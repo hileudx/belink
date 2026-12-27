@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { queryExec, queryOne } from '@/lib/server/db';
 import { fail, ok, requireCap, setSessionCookie } from '@/lib/server/auth';
 
-const MIN_PASSWORD = 10;
+const MIN_PASSWORD = 6;
 
 // Rate-limit tebakan password lama per pengguna (in-memory, satu instance):
 // maks 5 kegagalan per 15 menit, lalu jeda sampai kegagalan tertua keluar
