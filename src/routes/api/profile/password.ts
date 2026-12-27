@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import bcrypt from 'bcryptjs';
 import { queryExec, queryOne } from '@/lib/server/db';
-import { fail, ok, requireUser, setSessionCookie } from '@/lib/server/auth';
+import { fail, ok, requireCap, setSessionCookie } from '@/lib/server/auth';
 
 const MIN_PASSWORD = 10;
 
@@ -32,7 +32,7 @@ function recordFailure(userId: number) {
 }
 
 async function POST(req: Request) {
-  const u = await requireUser(req);
+  const u = await requireCap(req, 'profile.view');
   if (u instanceof Response) return u;
   const userId = Number((u as any).id);
   const recent = recentFailures(userId);

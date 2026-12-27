@@ -218,6 +218,7 @@ export const capabilityRegistry: CapDef[] = [
   { key: 'mikrotik.test', label: 'Tes koneksi MikroTik' },
   { key: 'olt.view', label: 'Lihat daftar OLT' },
   { key: 'olt.manage', label: 'Tambah/ubah/hapus OLT' },
+  { key: 'profile.view', label: 'Profil & ubah password sendiri' },
 ];
 
 export function capabilityLabels() {
@@ -227,8 +228,8 @@ export function capabilityLabels() {
 }
 
 const defaultPermsByRole: Record<string, string[]> = {
-  teknisi: ['dashboard','customers.view','customers.register','invoices.view','remote.customer','pppoe.view','topologi.view','topologi.manage','unmanaged.view','hotspot.view','hotspot.generate'],
-  admin: ['dashboard','customers.view','customers.register','customers.edit','customers.delete','customers.import','invoices.view','invoices.pay','invoices.mass','routers.view','routers.manage','packages.view','packages.manage','hotspot.view','hotspot.generate','remote.customer','pppoe.view','topologi.view','topologi.manage','unmanaged.view','wa.send','wa.settings','wa.connect','wa.templates','wa.logs','wa.resend','wa.queue','cron.view','cron.run','mikrotik.test','olt.view','olt.manage'],
+  teknisi: ['dashboard','profile.view','customers.view','customers.register','invoices.view','remote.customer','pppoe.view','topologi.view','topologi.manage','unmanaged.view','hotspot.view','hotspot.generate'],
+  admin: ['dashboard','profile.view','customers.view','customers.register','customers.edit','customers.delete','customers.import','invoices.view','invoices.pay','invoices.mass','routers.view','routers.manage','packages.view','packages.manage','hotspot.view','hotspot.generate','remote.customer','pppoe.view','topologi.view','topologi.manage','unmanaged.view','wa.send','wa.settings','wa.connect','wa.templates','wa.logs','wa.resend','wa.queue','cron.view','cron.run','mikrotik.test','olt.view','olt.manage'],
 };
 
 export function permissionDefs() { return capabilityRegistry; }

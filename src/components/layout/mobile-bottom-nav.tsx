@@ -15,9 +15,10 @@ export default function MobileBottomNav({ user }: any) {
   const [open, setOpen] = React.useState(false);
   const groups = React.useMemo(() => buildGroups(user), [user]);
 
-  const items: any[] = [
-    { href: "/dashboard", label: "Dashboard", icon: Gauge, active: pathname === "/dashboard" },
-  ];
+  const items: any[] = [];
+  if (canUser(user, "dashboard")) items.push({
+    href: "/dashboard", label: "Dashboard", icon: Gauge, active: pathname === "/dashboard",
+  });
   if (canUser(user, "customers.view")) items.push({
     href: "/customers", label: "Pelanggan", icon: Users,
     active: pathname.startsWith("/customers"),
