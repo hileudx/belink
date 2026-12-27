@@ -18,10 +18,10 @@ import { cn } from "cn";
 import {
   Gauge, UserPlus, UserCheck, UserX, Upload, EyeOff, Cable, Receipt, CircleCheck,
   TriangleAlert, Banknote, Network, Package, Ticket, Users, MapPin, Settings,
-  QrCode, FileText, ScrollText, Clock,
+  QrCode, FileText, ScrollText, Clock, DatabaseBackup,
 } from "lucide-react";
 
-const ALL_PERMS = ['dashboard','customers.view','customers.register','customers.edit','customers.delete','customers.import','invoices.view','invoices.pay','invoices.mass','routers.view','routers.manage','packages.view','packages.manage','hotspot.view','hotspot.generate','users.view','users.manage','remote.customer','pppoe.view','topologi.view','topologi.manage','unmanaged.view','wa.send','wa.settings','wa.connect','wa.templates','wa.logs','wa.resend','wa.queue','cron.view','cron.run','mikrotik.test','olt.view','olt.manage','profile.view'];
+const ALL_PERMS = ['dashboard','customers.view','customers.register','customers.edit','customers.delete','customers.import','invoices.view','invoices.pay','invoices.mass','routers.view','routers.manage','packages.view','packages.manage','hotspot.view','hotspot.generate','users.view','users.manage','remote.customer','pppoe.view','topologi.view','topologi.manage','unmanaged.view','wa.send','wa.settings','wa.connect','wa.templates','wa.logs','wa.resend','wa.queue','cron.view','cron.run','mikrotik.test','olt.view','olt.manage','profile.view','database.export','database.import'];
 
 export function canUser(user: any, k: string) {
   const perms = new Set(user.permissions || (user.role === 'super_admin' ? ALL_PERMS : []));
@@ -64,6 +64,7 @@ export function buildGroups(user: any) {
   if (can('users.view')) pengaturan.push({ href: '/users', label: 'Pengguna', icon: Users });
   if (can('topologi.view')) pengaturan.push({ href: '/topologi', label: 'Topologi ODP', icon: MapPin });
   if (can('olt.view')) pengaturan.push({ href: '/olt', label: 'OLT', icon: Cable });
+  if (can('database.export') || can('database.import')) pengaturan.push({ href: '/database', label: 'Impor / Ekspor DB', icon: DatabaseBackup });
   if (pengaturan.length) groups.push({ label: 'Pengaturan', items: pengaturan });
 
   const waSys: any[] = [];

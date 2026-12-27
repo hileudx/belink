@@ -219,6 +219,8 @@ export const capabilityRegistry: CapDef[] = [
   { key: 'olt.view', label: 'Lihat daftar OLT' },
   { key: 'olt.manage', label: 'Tambah/ubah/hapus OLT' },
   { key: 'profile.view', label: 'Profil & ubah password sendiri' },
+  { key: 'database.export', label: 'Ekspor database (backup SQLite)' },
+  { key: 'database.import', label: 'Impor database (ganti SQLite)' },
 ];
 
 export function capabilityLabels() {
