@@ -10,7 +10,10 @@ export function customerFilter(sp: URLSearchParams) {
   const where: string[] = [];
   const params: any[] = [];
   if (status === 'aktif' || status === 'isolir') { where.push('c.status = ?'); params.push(status); }
-  if (koneksi === 'online' || koneksi === 'offline') { where.push('c.status_koneksi = ?'); params.push(koneksi); }
+  if (koneksi === 'online') { where.push('c.status_koneksi = ?'); params.push(koneksi); }
+  // Offline = tidak tercatat online, termasuk status_koneksi kosong pada
+  // data lama — sama dengan definisi card Pelanggan Off di dashboard.
+  if (koneksi === 'offline') { where.push("COALESCE(c.status_koneksi,'') <> 'online'"); }
   if (kata) {
     const like = '%' + escapeLike(kata) + '%';
     where.push("(c.nama_pelanggan ILIKE ? ESCAPE '\\' OR c.pppoe_username ILIKE ? ESCAPE '\\' OR c.whatsapp ILIKE ? ESCAPE '\\' OR c.alamat ILIKE ? ESCAPE '\\')");

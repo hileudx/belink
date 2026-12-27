@@ -9,12 +9,14 @@ import { hasCapability, json, requireCap } from '@/lib/server/auth';
 async function pelangganSection() {
   // Definisi "online": pelanggan berstatus aktif yang pada sinkronisasi
   // terakhir (cron sync_koneksi, membaca /ppp/active di MikroTik) tercatat
-  // punya sesi PPPoE aktif (status_koneksi='online'). Ini BUKAN cek live:
+  // punya sesi PPPoE aktif (status_koneksi='online'). "Off" adalah
+  // pelanggan aktif yang tidak tercatat online pada sinkronisasi itu
+  // (termasuk status_koneksi kosong pada data lama). Ini BUKAN cek live:
   // bila cron/router mati, angkanya bisa basi — karena itu waktu sinkron
   // terakhir (MAX last_seen sesi online) ikut dikirim untuk ditampilkan.
   const row = await queryOne(
     `SELECT
-       COUNT(*) AS total,
+       SUM(CASE WHEN status='aktif' AND COALESCE(status_koneksi,'')<>'online' THEN 1 ELSE 0 END) AS off,
        SUM(CASE WHEN status='aktif' THEN 1 ELSE 0 END) AS aktif,
        SUM(CASE WHEN status='isolir' THEN 1 ELSE 0 END) AS isolir,
        SUM(CASE WHEN status='aktif' AND status_koneksi='online' THEN 1 ELSE 0 END) AS online,
@@ -23,7 +25,7 @@ async function pelangganSection() {
      FROM customers`
   );
   return {
-    total: Number(row?.total || 0),
+    off: Number(row?.off || 0),
     aktif: Number(row?.aktif || 0),
     isolir: Number(row?.isolir || 0),
     online: Number(row?.online || 0),

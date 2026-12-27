@@ -6,7 +6,7 @@ import { Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useForm, useStore } from '@tanstack/react-form';
 import { TextField, FieldError, wajib, nomorWa } from '@/lib/client/form';
@@ -53,7 +53,7 @@ export default function RegisterForm({ packages, routers, prefillPppoe, prefillR
   const routerId = useStore(form.store, (s:any)=>s.values.router_id);
   return (
     <Card className="max-w-3xl">
-      <CardHeader><CardTitle>Form Registrasi</CardTitle><CardDescription>WA aktivasi otomatis diantrekan bila gateway aktif.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Form Registrasi</CardTitle></CardHeader>
       <CardContent>
         <form onSubmit={e=>{e.preventDefault(); void form.handleSubmit();}} className="grid gap-4 sm:grid-cols-2" noValidate>
           {prefillPppoe?<p className="rounded-md border bg-muted/50 px-3 py-2 text-sm sm:col-span-2">Mendaftarkan sesi PPPoE <span className="font-mono font-medium">{prefillPppoe}</span>{validPrefillRouter?' dari router asal sesi tersebut':''} — lengkapi nama &amp; paket, lalu simpan.</p>:null}

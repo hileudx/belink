@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-export default function LoginForm({ appName }: { appName: string; appLogo: string }) {
+export default function LoginForm() {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const form = useForm({
@@ -30,7 +30,6 @@ export default function LoginForm({ appName }: { appName: string; appLogo: strin
     <div className="w-full">
       <div className="mb-5 sm:mb-8">
         <h1 className="mb-2 text-title-sm font-semibold text-foreground sm:text-title-md">Selamat datang</h1>
-        <p className="text-sm text-muted-foreground">Masuk ke {appName} untuk mengelola billing &amp; pelanggan</p>
       </div>
       <form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void form.handleSubmit(); }} className="space-y-5" noValidate>
         <div>
