@@ -83,9 +83,8 @@ function Inner(){
             <div><dt className="text-muted-foreground">WA</dt><dd>{r.whatsapp||'-'}</dd></div>
             {r.ip?<div><dt className="text-muted-foreground">IP</dt><dd>{r.ip}</dd></div>:null}
           </dl>
-          <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="mt-3">
             <a href={'/customers/detail?id='+r.id} className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">Detail Pelanggan</a>
-            <CustomerActions row={r}/>
           </div>
         </div>))}</div></>)}
     <Pagination basePath="/customers" params={{...(status?{status}:{}),...(koneksi?{koneksi}:{}),...(kata?{q:kata}:{}),...(sort?{sort,dir}:{})}} page={page} perPage={perPage} total={total}/>
