@@ -170,7 +170,6 @@ export default function Page() {
       <div className="print:hidden">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Hotspot</p>
         <h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Voucher Hotspot</h1>
-        <p className="text-sm text-muted-foreground">Generate voucher sekali pakai dari paket hotspot (menu Paket), langsung dibuatkan user-nya di MikroTik.</p>
       </div>
       {err ? <p className="text-sm text-destructive print:hidden">{err}</p> : null}
 
@@ -186,7 +185,7 @@ export default function Page() {
 
       {canGenerate ? (
         <Card className="print:hidden">
-          <CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="h-4 w-4" />Generate Voucher</CardTitle><CardDescription>Voucher dibuat sebagai user hotspot di MikroTik sesuai profile &amp; durasi paket.</CardDescription></CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="h-4 w-4" />Generate Voucher</CardTitle></CardHeader>
           <CardContent>
             <form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void voucherForm.handleSubmit(); }} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" noValidate>
               <div className="space-y-1.5"><Label htmlFor="v-router">Router MikroTik</Label>

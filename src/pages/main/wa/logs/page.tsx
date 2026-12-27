@@ -3,7 +3,7 @@ import * as React from 'react';
 import { toast } from 'sonner';
 import { RotateCcw } from 'lucide-react';
 import { useSearchParams } from '@/lib/router';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -76,7 +76,7 @@ function Inner() {
         {adaFilter ? <a className="text-sm underline" href="/wa?tab=log">Reset</a> : null}
       </form>
       <Card>
-        <CardHeader><CardTitle>Log WA</CardTitle><CardDescription>Status terkirim/gagal per pesan</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Log WA</CardTitle></CardHeader>
         <CardContent>
           {!d && !err ? <p className="text-sm text-muted-foreground">Memuat…</p> : logs.length === 0 ? <p className="text-sm text-muted-foreground">{adaFilter ? 'Tidak ada log yang cocok dengan filter/pencarian ini.' : 'Belum ada log.'}</p> : (
             <><MobileCards>{logs.map((r:any)=>(<MobileCard key={r.id} title={r.nama_pelanggan?<CustomerNameLink id={r.customer_id} name={r.nama_pelanggan}/>:labelTipeWa(r.tipe)} subtitle={<span className="font-mono text-[13px]">{r.target||'-'} • {formatTanggalWaktu(r.created_at)}</span>} badge={r.status==='terkirim'?<Badge>Terkirim</Badge>:<Badge variant="destructive">{labelStatusWa(r.status)}</Badge>} actions={r.status==='terkirim'?null:<Button type="button" variant="outline" title="Kirim ulang pesan yang gagal ini" disabled={pending!==null} onClick={()=>resend(r)}><RotateCcw className="mr-1.5 h-4 w-4"/>{pending===r.id?'Mengirim…':'Kirim ulang'}</Button>}><p className="mt-2 line-clamp-3 text-sm">{r.pesan}</p>{r.respon?<p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{labelPesanGateway(r.respon)}</p>:null}<MobileMeta items={[['Tipe',labelTipeWa(r.tipe)]]}/></MobileCard>))}</MobileCards><div className="hidden overflow-x-auto md:block"><Table>

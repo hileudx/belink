@@ -69,7 +69,7 @@ function Inner(){
 
   const belum=preview?.belum||[];
   const belumSinkron=stale||loading||!!previewErr;
-  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Buat Tagihan</h1><p className="text-sm text-muted-foreground">Buat tagihan untuk pelanggan yang belum memiliki tagihan pada periode terpilih.</p></div>
+  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Buat Tagihan</h1></div>
   {err?<p className="text-sm text-destructive">{err}</p>:!fields||!meta?<p className="text-sm text-muted-foreground">Memuat…</p>:(<>
   <MassForm opts={meta.opts} tglDefault={meta.tglDefault} waOn={meta.waOn} fields={fields} setFields={setFields} preview={preview} loading={loading} stale={belumSinkron} previewErr={previewErr} onRetry={fetchPreview}/>
   <Card><CardHeader><CardTitle>Belum Ada Tagihan — {preview?.periode||fields.periode}</CardTitle><CardDescription>{preview?`${preview.count} pelanggan • total ${rupiah(preview.total)} • scope: ${preview.scope}`:'Memuat pratinjau…'}</CardDescription></CardHeader><CardContent>

@@ -26,7 +26,7 @@ function Inner(){
       <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{c.nama_pelanggan}</h1><p className="text-sm text-muted-foreground">{c.pppoe_username||'-'} — {c.status==='isolir'?'Isolir':'Aktif'}</p></div>
       <div className="grid grid-cols-2 gap-2 [&_button]:min-h-11 [&_button]:w-full sm:flex sm:flex-wrap sm:items-center xl:max-w-xl xl:justify-end"><CustomerRemoteButton row={c}/><CustomerInvoiceButton row={c}/><CustomerEditForm row={c} routers={d.routers||[]} packages={d.packages||[]}/><CustomerDeleteButton row={c}/></div>
     </div>
-    <Card><CardHeader><CardTitle>Informasi Pelanggan</CardTitle><CardDescription>Data pelanggan, koneksi, dan foto rumah.</CardDescription></CardHeader><CardContent>
+    <Card><CardHeader><CardTitle>Informasi Pelanggan</CardTitle></CardHeader><CardContent>
         <div className="flex flex-col gap-6 lg:flex-row"><div className="shrink-0">{c.foto_rumah?(<img src={c.foto_rumah} alt={'Foto rumah '+c.nama_pelanggan} className="h-52 w-full rounded-3xl border object-cover sm:h-44 sm:w-64 sm:rounded-lg"/>):(<div className="flex h-52 w-full items-center justify-center rounded-3xl border border-dashed text-sm text-muted-foreground sm:h-44 sm:w-64 sm:rounded-lg">Belum ada foto rumah</div>)}</div>
         <div className="min-w-0 flex-1">
           <DetailRow label="Nama Pelanggan">{c.nama_pelanggan||'-'}</DetailRow><DetailRow label="Alamat">{c.alamat||'-'}</DetailRow><DetailRow label="WhatsApp">{c.whatsapp||'-'}</DetailRow>

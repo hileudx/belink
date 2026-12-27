@@ -3,8 +3,6 @@ import LoginForm from './LoginForm';
 import { probeSession } from '@/lib/client/api';
 
 export default function LoginPage() {
-  const [appName, setAppName] = React.useState('Belink');
-  const [appLogo, setAppLogo] = React.useState('/assets/img/app-logo.svg?v=4');
   const [state, setState] = React.useState<'checking' | 'login' | 'unavailable'>('checking');
   const [err, setErr] = React.useState('');
   const [retryKey, setRetryKey] = React.useState(0);
@@ -26,14 +24,6 @@ export default function LoginPage() {
         return;
       }
       setState('login');
-      try {
-        const r2 = await fetch('/api/public-settings', { credentials: 'same-origin' });
-        const p = await r2.json().catch(() => ({}));
-        if (active && p && p.success) {
-          if (p.app_name) setAppName(p.app_name);
-          if (p.app_logo) setAppLogo(p.app_logo);
-        }
-      } catch {}
     })();
     return () => { active = false; };
   }, [retryKey]);
@@ -49,5 +39,5 @@ export default function LoginPage() {
       </div>
     );
   }
-  return <LoginForm appName={appName} appLogo={appLogo} />;
+  return <LoginForm />;
 }
