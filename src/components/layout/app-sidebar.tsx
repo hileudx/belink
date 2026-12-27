@@ -23,10 +23,14 @@ import {
 
 const ALL_PERMS = ['dashboard','customers.view','customers.register','customers.edit','customers.delete','customers.import','invoices.view','invoices.pay','invoices.mass','routers.view','routers.manage','packages.view','packages.manage','hotspot.view','hotspot.generate','users.view','users.manage','remote.customer','pppoe.view','topologi.view','topologi.manage','unmanaged.view','wa.send','wa.settings','wa.connect','wa.templates','wa.logs','wa.resend','wa.queue','cron.view','cron.run','mikrotik.test','olt.view','olt.manage'];
 
-function buildGroups(user: any) {
-  const groups: any[] = [];
+export function canUser(user: any, k: string) {
   const perms = new Set(user.permissions || (user.role === 'super_admin' ? ALL_PERMS : []));
-  const can = (k: string) => user.role === 'super_admin' || perms.has(k);
+  return user.role === 'super_admin' || perms.has(k);
+}
+
+export function buildGroups(user: any) {
+  const groups: any[] = [];
+  const can = (k: string) => canUser(user, k);
   // Menu aktif mengikuti URL persis (termasuk query kategori yang sama
   // dengan tab di halaman Tagihan/Pelanggan), bukan substring pencarian.
   const param = (search: string, key: string) => new URLSearchParams(search).get(key) || '';

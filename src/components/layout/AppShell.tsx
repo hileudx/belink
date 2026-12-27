@@ -5,6 +5,7 @@ import { apiFetch } from '@/lib/client/api';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import AppHeader from '@/components/layout/app-header';
 import AppSidebar from '@/components/layout/app-sidebar';
+import MobileBottomNav from '@/components/layout/mobile-bottom-nav';
 
 export default function AppShell({ user, appName, appLogo, children }: any) {
   const [loggingOut, setLoggingOut] = React.useState(false);
@@ -31,13 +32,11 @@ export default function AppShell({ user, appName, appLogo, children }: any) {
       <AppSidebar user={user} appName={appName} appLogo={appLogo} />
       <SidebarInset>
         <AppHeader user={user} appName={appName} appLogo={appLogo} loggingOut={loggingOut} onLogout={logout} />
-        <main className="min-w-0 flex-1 p-4 mx-auto w-full max-w-(--breakpoint-2xl) md:p-6">
+        <main className="min-w-0 flex-1 p-4 pb-24 mx-auto w-full max-w-(--breakpoint-2xl) md:p-6">
           {children}
         </main>
-        <footer className="border-t px-4 py-3 text-xs text-muted-foreground md:px-6">
-          © {new Date().getFullYear()} {appName}
-        </footer>
       </SidebarInset>
+      <MobileBottomNav user={user} />
     </SidebarProvider>
   );
 }

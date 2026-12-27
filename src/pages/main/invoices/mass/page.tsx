@@ -8,7 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Loader2 } from 'lucide-react';
+import { MobileCard, MobileCards, MobileMeta } from '@/components/shared/ui';
+
 
 // Pratinjau WAJIB sinkron dengan periode/scope yang dipilih: setiap
 // perubahan memicu fetch ulang (debounce 400ms). Selama pratinjau belum
@@ -66,7 +69,7 @@ function Inner(){
 
   const belum=preview?.belum||[];
   const belumSinkron=stale||loading||!!previewErr;
-  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-xl font-semibold sm:text-2xl">Buat Tagihan</h1><p className="text-sm text-muted-foreground">Buat tagihan untuk pelanggan yang belum memiliki tagihan pada periode terpilih.</p></div>
+  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Buat Tagihan</h1><p className="text-sm text-muted-foreground">Buat tagihan untuk pelanggan yang belum memiliki tagihan pada periode terpilih.</p></div>
   {err?<p className="text-sm text-destructive">{err}</p>:!fields||!meta?<p className="text-sm text-muted-foreground">Memuat…</p>:(<>
   <MassForm opts={meta.opts} tglDefault={meta.tglDefault} waOn={meta.waOn} fields={fields} setFields={setFields} preview={preview} loading={loading} stale={belumSinkron} previewErr={previewErr} onRetry={fetchPreview}/>
   <Card><CardHeader><CardTitle>Belum Ada Tagihan — {preview?.periode||fields.periode}</CardTitle><CardDescription>{preview?`${preview.count} pelanggan • total ${rupiah(preview.total)} • scope: ${preview.scope}`:'Memuat pratinjau…'}</CardDescription></CardHeader><CardContent>
@@ -74,9 +77,9 @@ function Inner(){
   {previewErr?<Alert variant="destructive" className="mb-3"><AlertTitle>Pratinjau gagal diperbarui</AlertTitle><AlertDescription><span>{previewErr} Data di bawah mungkin basi dan tombol buat tagihan dinonaktifkan sampai pratinjau sinkron lagi. </span><Button type="button" size="sm" variant="outline" className="ml-1" onClick={fetchPreview}>Coba lagi</Button></AlertDescription></Alert>
   :stale?<Alert className="mb-3"><AlertTitle>Pratinjau belum sinkron</AlertTitle><AlertDescription>Periode/scope berubah — menunggu pratinjau terbaru sebelum tagihan bisa dibuat.</AlertDescription></Alert>:null}
   <div className={belumSinkron?'opacity-60':''} aria-busy={loading}>
-  {belum.length===0?<p className="text-sm text-muted-foreground">Semua pelanggan dalam scope sudah memiliki tagihan periode ini.</p>:<div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Pelanggan</TableHead><TableHead>Paket</TableHead><TableHead>Harga</TableHead><TableHead>Status</TableHead><TableHead>WA</TableHead></TableRow></TableHeader><TableBody>
+  {belum.length===0?<p className="text-sm text-muted-foreground">Semua pelanggan dalam scope sudah memiliki tagihan periode ini.</p>:<><MobileCards>{belum.map((r:any)=>(<MobileCard key={r.id} title={<CustomerNameLink id={r.id} name={r.nama_pelanggan}/>} subtitle={r.nama_paket} badge={<Badge variant={r.cstatus==='isolir'?'destructive':'default'}>{r.cstatus==='isolir'?'Isolir':'Aktif'}</Badge>}><MobileMeta items={[['Harga',rupiah(r.harga)],['WA',r.whatsapp||'-']]}/></MobileCard>))}</MobileCards><div className="hidden overflow-x-auto md:block"><Table><TableHeader><TableRow><TableHead>Pelanggan</TableHead><TableHead>Paket</TableHead><TableHead>Harga</TableHead><TableHead>Status</TableHead><TableHead>WA</TableHead></TableRow></TableHeader><TableBody>
   {belum.map((r:any)=>(<TableRow key={r.id}><TableCell><CustomerNameLink id={r.id} name={r.nama_pelanggan}/></TableCell><TableCell>{r.nama_paket}</TableCell><TableCell>{rupiah(r.harga)}</TableCell><TableCell>{r.cstatus==='isolir'?'Isolir':'Aktif'}</TableCell><TableCell>{r.whatsapp||'-'}</TableCell></TableRow>))}
-  </TableBody></Table></div>}
+  </TableBody></Table></div></>}
   </div>
   </CardContent></Card></>)}</div>);
 }

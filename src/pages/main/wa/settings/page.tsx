@@ -9,7 +9,7 @@ export default function Page(){
   const err = qErr && qErr.status !== 403 ? qErr.message : '';
   React.useEffect(()=>{ if(qErr?.status===403) window.location.replace('/dashboard'); },[qErr]);
   const gateway=d?.gatewayStatus||{};
-  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">WhatsApp</p><h1 className="text-xl font-semibold sm:text-2xl">Pengaturan WA</h1><p className="text-sm text-muted-foreground">Gateway GOWA eksternal (full).</p></div>
+  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">WhatsApp</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Pengaturan WA</h1><p className="text-sm text-muted-foreground">Gateway GOWA eksternal (full).</p></div>
   {err?<p className="text-sm text-destructive">{err}</p>:null}
   <Card><CardHeader><CardTitle>Status Gateway</CardTitle><CardDescription>Mode: GOWA</CardDescription></CardHeader><CardContent><div className="flex flex-wrap items-center gap-2">{gateway.ok?<Badge>Terhubung</Badge>:<Badge variant="destructive">Belum terhubung</Badge>}<span className="text-sm text-muted-foreground">{labelPesanGateway(gateway.message)}</span><Badge variant="outline">{d?.pending||0} antrean menunggu</Badge></div></CardContent></Card>
   {d?<WaSettingsForm cfg={d.cfg}/>:<p className="text-sm text-muted-foreground">Memuat…</p>}</div>);

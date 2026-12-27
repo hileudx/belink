@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Loader2, Printer, Copy, Download, Power, Ticket, Trash2 } from 'lucide-react';
 import { rupiah, formatTanggalWaktu } from '@/lib/client/format';
+import { MobileCard, MobileCards, MobileMeta } from '@/components/shared/ui';
 
 function durasiLabel(v: any) {
   const s = String(v || '').trim().toLowerCase();
@@ -168,7 +169,7 @@ export default function Page() {
       <style>{`@media print { aside, header, footer, [data-slot="sidebar"] { display: none !important; } main { padding: 0 !important; } @page { margin: 10mm; } }`}</style>
       <div className="print:hidden">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Hotspot</p>
-        <h1 className="text-xl font-semibold sm:text-2xl">Voucher Hotspot</h1>
+        <h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Voucher Hotspot</h1>
         <p className="text-sm text-muted-foreground">Generate voucher sekali pakai dari paket hotspot (menu Paket), langsung dibuatkan user-nya di MikroTik.</p>
       </div>
       {err ? <p className="text-sm text-destructive print:hidden">{err}</p> : null}
@@ -267,7 +268,8 @@ export default function Page() {
             </div>
           </div>
           {!d && !err ? <p className="text-sm text-muted-foreground">Memuat…</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada voucher{filters.q || filters.status || filters.router_id ? ' yang cocok dengan filter.' : '. Generate voucher baru di atas.'}</p> : (
-            <div className="overflow-x-auto">
+<><MobileCards>{rows.map((r:any)=>(<MobileCard key={r.id} title={<span className="font-mono text-[15px] break-all">{r.username}</span>} subtitle={(r.nama_paket||'-')+' • '+rupiah(r.harga)+(r.durasi?` • ${durasiLabel(r.durasi)}`:'')} badge={<>{r.status==='aktif'?<Badge>Aktif</Badge>:<Badge variant="secondary">Nonaktif</Badge>}{r.sync_status&&r.sync_status!=='synced'?<Badge variant="destructive">{r.sync_status==='pending_delete'?'Menunggu hapus':r.sync_status==='pending'?'Sinkron pending':'Sinkron gagal'}</Badge>:null}</>} actions={<><Button variant="outline" title="Cetak ulang" aria-label={`Cetak ulang voucher ${r.username}`} onClick={()=>printNow([r])}><Printer className="h-4 w-4"/>Cetak</Button><Button variant="outline" title="Salin" aria-label={`Salin voucher ${r.username}`} onClick={()=>copyText(`${r.username}/${r.password}`,'Voucher disalin.')}><Copy className="h-4 w-4"/>Salin</Button>{canGenerate?<><Button variant="outline" title={r.status==='aktif'?'Nonaktifkan':'Aktifkan'} aria-label={`${r.status==='aktif'?'Nonaktifkan':'Aktifkan'} voucher ${r.username}`} disabled={busyId===r.id} onClick={()=>toggle(r)}>{busyId===r.id?<Loader2 className="h-4 w-4 animate-spin"/>:<Power className="h-4 w-4"/>}{r.status==='aktif'?'Nonaktifkan':'Aktifkan'}</Button><AlertDialog><AlertDialogTrigger asChild><Button variant="outline" title="Hapus" aria-label={`Hapus voucher ${r.username}`} disabled={busyId===r.id}><Trash2 className="h-4 w-4 text-destructive"/>Hapus</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus voucher?</AlertDialogTitle><AlertDialogDescription>Voucher <span className="font-mono">{r.username}</span> akan dihapus dari aplikasi dan MikroTik.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>remove(r)}>Hapus</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></>:null}</>}><MobileMeta items={[['Router',r.router_name||'-'],['IP Router',r.router_ip||'-'],['Dibuat',formatTanggalWaktu(r.created_at)],['Password',String(r.username)===String(r.password)?'user = password':r.password]]}/></MobileCard>))}</MobileCards>
+            <div className="hidden overflow-x-auto md:block">
               <Table>
                 <TableHeader><TableRow><TableHead>Voucher</TableHead><TableHead>Paket</TableHead><TableHead>Router</TableHead><TableHead>Dibuat</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow></TableHeader>
                 <TableBody>
@@ -306,7 +308,7 @@ export default function Page() {
                   ))}
                 </TableBody>
               </Table>
-            </div>
+            </div></>
           )}
           {d && (d.total || 0) > (d.perPage || 25) ? (
             <nav className="flex flex-wrap items-center justify-between gap-2 pt-2" aria-label="Navigasi halaman voucher">

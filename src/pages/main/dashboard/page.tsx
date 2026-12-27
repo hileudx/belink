@@ -1,7 +1,6 @@
 import { useApiQuery } from '@/lib/client/query';
 import * as React from 'react';
 import { Link } from '@/lib/router';
-import { formatTanggalWaktu } from '@/lib/client/format';
 import { Users, UserCheck, UserX, Wifi, ArrowRight } from 'lucide-react';
 
 const TONES = {
@@ -66,13 +65,8 @@ export default function DashboardPage() {
           <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             {summary.map((c) => <StatCard key={c.label} {...c} />)}
           </div>
-          <p className="mt-3 text-xs text-muted-foreground sm:text-sm">
-            Status koneksi berasal dari sinkronisasi berkala ke MikroTik, bukan cek langsung.
-            {p.sinkronTerakhir ? ` Sesi online terakhir terlihat ${formatTanggalWaktu(p.sinkronTerakhir)}.` : ' Belum ada sesi online yang tercatat.'}
-            {p.onlineIsolir > 0 ? ` Ada ${p.onlineIsolir} pelanggan isolir yang masih punya sesi online.` : ''}
-          </p>
           {sinkronBasi ? (
-            <p className="mt-1 text-xs font-medium text-amber-600 sm:text-sm dark:text-orange-400">
+            <p className="mt-3 text-xs font-medium text-amber-600 sm:text-sm dark:text-orange-400">
               Data koneksi mungkin basi — periksa cron Sinkron Koneksi dan router.
             </p>
           ) : null}
