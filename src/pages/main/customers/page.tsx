@@ -53,7 +53,7 @@ function Inner(){
   const tabHref=(st:string)=>{ const qs=new URLSearchParams(); if(st)qs.set('status',st); if(koneksi)qs.set('koneksi',koneksi); if(kata)qs.set('q',kata); const t=qs.toString(); return '/customers'+(t?'?'+t:''); };
   const tabs=[{label:'Semua',href:tabHref(''),active:!status},{label:'Aktif',href:tabHref('aktif'),active:status==='aktif'},{label:'Isolir',href:tabHref('isolir'),active:status==='isolir'}];
   return (<div className="stagger space-y-6"><div>
-    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-xl font-semibold sm:text-2xl">{title}</h1>
+    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{title}</h1>
     <p className="text-sm text-muted-foreground">{filterLabel||'Semua pelanggan'} — {total} data</p>
     <div className="mt-4"><CategoryTabs label="Kategori pelanggan" items={tabs}/></div>
     <form method="get" action="/customers" className="mt-4 flex w-full max-w-md flex-wrap gap-2">
@@ -71,7 +71,7 @@ function Inner(){
       <TableBody>{table.getRowModel().rows.map(row=>(<TableRow key={row.id}>{row.getVisibleCells().map(cell=>(<TableCell key={cell.id} className={cell.column.id==='aksi'?STICKY_ACTION_CELL:undefined}>{flexRender(cell.column.columnDef.cell,cell.getContext())}</TableCell>))}</TableRow>))}</TableBody></Table></div>
       {/* Mobile (<md): kartu per baris, tanpa geser horizontal */}
       <div className="space-y-3 md:hidden">{rows.map((r:any)=>(
-        <div key={r.id} className="rounded-xl border p-3">
+        <div key={r.id} className="rounded-3xl border border-sky-100 bg-white/80 p-4 shadow-[0_2px_10px_rgba(2,132,199,0.06)] dark:border-sky-900/50 dark:bg-white/5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0"><CustomerNameLink id={r.id} name={r.nama_pelanggan} className="break-words"/><div className="text-xs text-muted-foreground">{r.alamat||'-'}</div></div>
             <div className="flex shrink-0 flex-col items-end gap-1">{r.status==='isolir'?<Badge variant="destructive">Isolir</Badge>:<Badge>Aktif</Badge>}{Number(r.sync_pending||0)>0?<Badge variant="outline">Sinkron pending</Badge>:null}{r.status_koneksi==='online'?<Badge variant="secondary">Online</Badge>:<Badge variant="outline">Offline</Badge>}</div>

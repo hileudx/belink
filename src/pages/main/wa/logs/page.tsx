@@ -13,6 +13,8 @@ import Pagination from '@/components/shared/Pagination';
 import CustomerNameLink from '@/components/shared/CustomerNameLink';
 import { labelPesanGateway, labelStatusWa, labelTipeWa } from '@/lib/client/labels';
 import { formatTanggalWaktu } from '@/lib/client/format';
+import { MobileCard, MobileCards, MobileMeta } from '@/components/shared/ui';
+
 
 const TIPE_OPTIONS = [
   { v: '', l: 'Semua tipe' },
@@ -50,12 +52,12 @@ function Inner() {
   const logs = d?.rows || [];
   const total = d?.total || 0; const perPage = d?.perPage || 25; const cur = d?.page || page;
   const adaFilter = !!(q || status || tipe);
-  const selectCls = "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
+  const selectCls = "flex h-11 w-full rounded-[10px] border border-input bg-background px-3 text-base sm:h-9 sm:text-sm";
   return (
     <div className="stagger space-y-6">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">WhatsApp</p>
-        <h1 className="text-xl font-semibold sm:text-2xl">Log Pengiriman WA</h1>
+        <h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Log Pengiriman WA</h1>
         <p className="text-sm text-muted-foreground">{d ? `${total} log${adaFilter ? ' sesuai filter' : ''}` : 'Memuat…'}</p>
       </div>
       {err ? <p className="text-sm text-destructive">{err}</p> : null}
@@ -77,7 +79,7 @@ function Inner() {
         <CardHeader><CardTitle>Log WA</CardTitle><CardDescription>Status terkirim/gagal per pesan</CardDescription></CardHeader>
         <CardContent>
           {!d && !err ? <p className="text-sm text-muted-foreground">Memuat…</p> : logs.length === 0 ? <p className="text-sm text-muted-foreground">{adaFilter ? 'Tidak ada log yang cocok dengan filter/pencarian ini.' : 'Belum ada log.'}</p> : (
-            <div className="overflow-x-auto"><Table>
+            <><MobileCards>{logs.map((r:any)=>(<MobileCard key={r.id} title={r.nama_pelanggan?<CustomerNameLink id={r.customer_id} name={r.nama_pelanggan}/>:labelTipeWa(r.tipe)} subtitle={<span className="font-mono text-[13px]">{r.target||'-'} • {formatTanggalWaktu(r.created_at)}</span>} badge={r.status==='terkirim'?<Badge>Terkirim</Badge>:<Badge variant="destructive">{labelStatusWa(r.status)}</Badge>} actions={r.status==='terkirim'?null:<Button type="button" variant="outline" title="Kirim ulang pesan yang gagal ini" disabled={pending!==null} onClick={()=>resend(r)}><RotateCcw className="mr-1.5 h-4 w-4"/>{pending===r.id?'Mengirim…':'Kirim ulang'}</Button>}><p className="mt-2 line-clamp-3 text-sm">{r.pesan}</p>{r.respon?<p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{labelPesanGateway(r.respon)}</p>:null}<MobileMeta items={[['Tipe',labelTipeWa(r.tipe)]]}/></MobileCard>))}</MobileCards><div className="hidden overflow-x-auto md:block"><Table>
               <TableHeader><TableRow><TableHead>Waktu</TableHead><TableHead>Tipe</TableHead><TableHead>Pelanggan</TableHead><TableHead>Tujuan</TableHead><TableHead>Status</TableHead><TableHead>Pesan</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
               <TableBody>
                 {logs.map((r: any) => (
@@ -92,7 +94,7 @@ function Inner() {
                   </TableRow>
                 ))}
               </TableBody>
-            </Table></div>
+            </Table></div></>
           )}
           <Pagination basePath="/wa" params={{ tab: 'log', ...(q ? { q } : {}), ...(status ? { status } : {}), ...(tipe ? { tipe } : {}) }} page={cur} perPage={perPage} total={total} />
         </CardContent>

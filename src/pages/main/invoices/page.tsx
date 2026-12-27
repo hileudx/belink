@@ -86,7 +86,7 @@ function Inner(){
     return cols;
   },[canWa,canAdmin,allSelected,eligibleRows,selected,filter,q,periode,sort,dir,showPay]);
   const table = useReactTable({ data: rows, columns, state:{ sorting }, manualSorting:true, manualPagination:true, pageCount: Math.max(1,Math.ceil(total/perPage)), getCoreRowModel: getCoreRowModel(), getRowId:(r:any)=>String(r.id) });
-  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-xl font-semibold sm:text-2xl">{filterLabel}</h1><p className="text-sm text-muted-foreground">{total} tagihan</p></div>
+  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{filterLabel}</h1><p className="text-sm text-muted-foreground">{total} tagihan</p></div>
   <CategoryTabs label="Kategori tagihan" items={tabs}/>
   {err?<p className="text-sm text-destructive">{err}</p>:null}
   {totalHariIni!==null?<Alert><AlertTitle>Total lunas hari ini</AlertTitle><AlertDescription className="text-lg font-semibold">{rupiah(totalHariIni)}</AlertDescription></Alert>:null}
@@ -119,7 +119,7 @@ function Inner(){
   <div className="space-y-3 md:hidden">
    {canWa&&eligibleRows.length>0?<label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input type="checkbox" className="h-5 w-5 accent-primary" aria-label="Pilih semua tagihan belum lunas di halaman ini" checked={allSelected} onChange={(e:any)=>setSelected(e.target.checked?eligibleRows.map((r:any)=>r.id):[])}/>Pilih semua belum lunas ({eligibleRows.length})</label>:null}
    {rows.map((r:any)=>{ const paid=['paid','lunas'].includes(r.status); return (
-   <div key={r.id} className="rounded-xl border p-3">
+   <div key={r.id} className="rounded-3xl border border-sky-100 bg-white/80 p-4 shadow-[0_2px_10px_rgba(2,132,199,0.06)] dark:border-sky-900/50 dark:bg-white/5">
     <div className="flex items-start gap-2">
      {canWa?<input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-primary" aria-label={'Pilih tagihan '+(r.cname||r.nomor_tagihan)+' untuk kirim WA bulk'} checked={selected.includes(r.id)} disabled={paid} title={paid?'Sudah lunas — tidak ikut bulk WA tagihan':undefined} onChange={(e:any)=>toggleRow(r.id,e.target.checked)}/>:null}
      <div className="min-w-0 flex-1"><CustomerNameLink id={r.customer_id} name={r.cname} className="break-words"/><div className="font-mono text-xs text-muted-foreground">{r.nomor_tagihan} • {r.periode_bulan}</div></div>

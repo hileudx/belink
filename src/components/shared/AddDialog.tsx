@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,10 +20,16 @@ export default function AddDialog({ buttonLabel, title, description, contentClas
   const close = React.useCallback(() => setOpen(false), []);
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)}>
+      {/* Desktop: tombol di header. HP: FAB bulat di atas menu bawah,
+          di-portal ke body agar tidak terjebak transform animasi halaman. */}
+      <Button type="button" onClick={() => setOpen(true)} className="hidden md:inline-flex">
         <Plus className="h-4 w-4" />
         {buttonLabel}
       </Button>
+      {typeof document !== 'undefined' ? createPortal(
+        <Button type="button" aria-label={buttonLabel} title={buttonLabel} onClick={() => setOpen(true)} className="fixed right-4 bottom-24 z-40 size-14 rounded-full shadow-lg shadow-sky-500/30 md:hidden">
+          <Plus className="size-6" />
+        </Button>, document.body) : null}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className={'max-h-[90dvh] overflow-y-auto sm:max-w-2xl ' + (contentClassName || '')}>
           <DialogHeader>

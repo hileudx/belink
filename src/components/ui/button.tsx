@@ -11,7 +11,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-brand-500 text-white shadow-xs hover:bg-brand-600 focus-visible:ring-3 focus-visible:ring-brand-500/20 disabled:bg-brand-200 disabled:text-white dark:bg-brand-500 dark:hover:bg-brand-600 dark:disabled:bg-brand-800 dark:disabled:text-brand-400",
+          "bg-[linear-gradient(135deg,#38bdf8,#0284c7)] text-white shadow-xs hover:bg-[linear-gradient(135deg,#0ea5e9,#0369a1)] focus-visible:ring-3 focus-visible:ring-brand-500/30 disabled:bg-none disabled:bg-brand-200 disabled:text-white dark:disabled:bg-brand-800 dark:disabled:text-brand-400",
         outline:
           "border-gray-300 bg-transparent text-gray-700 shadow-xs hover:bg-gray-50 hover:text-gray-800 focus-visible:ring-3 focus-visible:ring-gray-300/50 disabled:border-gray-200 disabled:bg-white disabled:text-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700/50 dark:hover:text-white dark:disabled:border-gray-800 dark:disabled:bg-gray-900 dark:disabled:text-gray-600",
         secondary:
@@ -24,13 +24,13 @@ const buttonVariants = cva(
       },
       size: {
         default:
-          "h-10 gap-2 rounded-[10px] px-4 py-2.5 [&:has(>svg:first-child)]:ps-3 [&:has(>svg:last-child)]:pe-3",
+          "h-11 gap-2 rounded-[10px] px-4 py-2.5 sm:h-10 [&:has(>svg:first-child)]:ps-3 [&:has(>svg:last-child)]:pe-3",
         xs: "h-8 gap-1.5 rounded-lg px-3 py-1.5 [&:has(>svg:first-child)]:ps-2.5 [&:has(>svg:last-child)]:pe-2.5",
-        sm: "h-9 gap-1.5 rounded-lg px-4 py-2 [&:has(>svg:first-child)]:ps-3 [&:has(>svg:last-child)]:pe-3",
+        sm: "h-10 gap-1.5 rounded-lg px-4 py-2 sm:h-9 [&:has(>svg:first-child)]:ps-3 [&:has(>svg:last-child)]:pe-3",
         lg: "h-11 gap-2 rounded-[10px] px-5 py-3 [&:has(>svg:first-child)]:ps-4 [&:has(>svg:last-child)]:pe-4",
-        icon: "size-10 rounded-[10px]",
+        icon: "size-11 rounded-[10px] sm:size-10",
         "icon-xs": "size-8 rounded-lg",
-        "icon-sm": "size-9 rounded-lg",
+        "icon-sm": "size-10 rounded-lg sm:size-9",
         "icon-lg": "size-11 rounded-[10px]",
       },
     },

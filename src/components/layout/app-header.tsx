@@ -34,15 +34,17 @@ export default function AppHeader({ user, appName, appLogo, loggingOut, onLogout
   }
 
   return (
-    <header className="sticky top-0 z-50 flex w-full shrink-0 bg-background xl:border-b">
+    <header className="sticky top-0 z-50 flex w-full shrink-0 bg-[linear-gradient(90deg,#e0f2fe,#f2f9fd_55%)] dark:bg-[linear-gradient(90deg,#0c3a57,#071c2c_55%)] xl:border-b">
       <div className="flex grow flex-col items-center justify-between xl:flex-row xl:px-6">
         {/* Left side content */}
         <div className="flex w-full items-center justify-between gap-2 border-b px-3 py-3 sm:gap-4 xl:justify-normal xl:border-b-0 xl:px-0 xl:py-4">
+          {/* Di HP navigasi lewat menu bawah + Lainnya, trigger sidebar disembunyikan */}
           <SidebarTrigger
             variant="outline"
-            className="size-9 text-muted-foreground lg:size-11 [&_svg]:size-6"
+            className="size-9 text-muted-foreground max-md:hidden lg:size-11 [&_svg]:size-6"
             aria-label="Buka/tutup sidebar"
           />
+          <span aria-hidden="true" className="size-9 md:hidden" />
 
           <Link to="/dashboard" className="flex items-center gap-2 xl:hidden">
             {appLogo ? (
