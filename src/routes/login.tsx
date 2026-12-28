@@ -1,9 +1,10 @@
 // Layout auth Belink.
 // HP: bagian atas gradasi biru agak tua sama dengan header HP
 // (160deg #0284c7 -> #0369a1 -> #075985) menyatu status bar, logo dalam
-// chip putih, kartu login putih membulat menimpa tepi bawah area biru.
-// Desktop (lg): putih minimalis tanpa kartu — logo polos di tengah atas,
-// form rata di latar terang, aksen biru hanya di tombol Masuk.
+// chip putih, tepi bawah area biru gelombang halus satu garis (SVG),
+// kartu login putih membulat menimpa di bawahnya.
+// Desktop (lg): putih minimalis tanpa kartu, aksen pita biru gelombang di
+// atas berisi logo chip putih, form rata di latar terang.
 // Tanpa nama aplikasi di bawah logo.
 import { createFileRoute } from '@tanstack/react-router';
 import * as React from 'react';
@@ -15,6 +16,20 @@ export const Route = createFileRoute('/login')({ component: LoginPage });
 
 const gradient =
   'bg-[linear-gradient(160deg,#0284c7,#0369a1_55%,#075985)] dark:bg-[linear-gradient(160deg,#0369a1,#075985_55%,#0c4a6e)]';
+
+// Tepi bawah area biru: gelombang halus satu garis (varian B pilihan
+// tuan), satu lapis SVG sewarna latar halaman, landai dan minimalis.
+function WaveEdge({ className = '' }: { className?: string }) {
+  const path =
+    'M0,120 V72 C240,38 480,30 720,52 C960,74 1200,78 1440,48 V120 Z';
+  return (
+    <div aria-hidden className={`pointer-events-none absolute inset-x-0 bottom-0 ${className}`}>
+      <svg viewBox="0 0 1440 120" preserveAspectRatio="none" className="relative left-1/2 block h-24 w-[240%] max-w-none -translate-x-1/2 text-[#f8fcfe] sm:h-20 sm:w-full dark:text-background">
+        <path d={path} fill="currentColor" />
+      </svg>
+    </div>
+  );
+}
 
 function LoginPage() {
   const [appName, setAppName] = React.useState('Belink');
@@ -36,22 +51,32 @@ function LoginPage() {
       {/* HP: area atas biru agak tua, gradasi sama dengan header HP */}
       <div
         aria-hidden
-        className={`pointer-events-none absolute inset-x-0 top-0 h-[52svh] min-h-[340px] overflow-hidden lg:hidden ${gradient}`}
+        className={`pointer-events-none absolute inset-x-0 top-0 h-[46svh] min-h-[360px] overflow-hidden lg:hidden ${gradient}`}
       >
         <LoginDecoration />
+        <WaveEdge />
       </div>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6 lg:max-w-[400px] lg:px-0">
+      {/* Desktop: pita biru gelombang halus di atas, logo chip putih di tengahnya */}
+      <div
+        aria-hidden
+        className={`pointer-events-none absolute inset-x-0 top-0 hidden h-[220px] overflow-hidden lg:block ${gradient}`}
+      >
+        <LoginDecoration />
+        <WaveEdge />
+      </div>
+      {appLogo ? (
+        <span className="absolute top-9 left-1/2 z-10 hidden size-20 -translate-x-1/2 items-center justify-center rounded-[1.75rem] bg-white/95 p-2.5 shadow-lg shadow-sky-950/25 ring-1 ring-white/60 lg:flex">
+          <img src={appLogo} alt={appName} className="max-h-full w-auto object-contain" />
+        </span>
+      ) : null}
+
+      <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6 lg:max-w-[400px] lg:px-0 lg:pt-[220px]">
         {/* Logo dalam chip putih di area biru (HP saja), tanpa nama aplikasi */}
         {appLogo ? (
           <span className="mb-8 flex size-20 items-center justify-center rounded-[1.75rem] bg-white/95 p-2.5 shadow-lg shadow-sky-950/25 ring-1 ring-white/60 lg:hidden">
             <img src={appLogo} alt={appName} className="max-h-full w-auto object-contain" />
           </span>
-        ) : null}
-
-        {/* Desktop: logo polos di tengah atas, tanpa chip/kartu */}
-        {appLogo ? (
-          <img src={appLogo} alt={appName} className="mb-10 hidden size-24 object-contain lg:block" />
         ) : null}
 
         {/* HP: kartu putih membulat menimpa biru. Desktop: form rata tanpa kartu. */}
