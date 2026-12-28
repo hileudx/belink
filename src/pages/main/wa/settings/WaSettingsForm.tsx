@@ -7,7 +7,7 @@ import { refreshPage } from '@/lib/refresh';
 
 export default function WaSettingsForm({cfg}:any){ const [test,setTest]=React.useState('');
  const form = useForm({
-  defaultValues: { wa_gateway_mode:'gowa', wa_enabled:!!cfg.enabled, wa_api_url:cfg.url||'', wa_api_token:cfg.token||'', wa_device_id:cfg.device||'', wa_delay_detik:String(cfg.delay??15), wa_jitter_detik:String(cfg.jitter??10), wa_max_per_run:String(cfg.maxrun??20), wa_jam_mulai:cfg.mulai||'07:00', wa_jam_selesai:cfg.selesai||'21:00', wa_public_base:cfg.public_base||'', wa_kwitansi_image:!!cfg.img },
+  defaultValues: { wa_gateway_mode:cfg.mode||'gowa', wa_enabled:!!cfg.enabled, wa_api_url:cfg.url||'', wa_api_token:cfg.token||'', wa_device_id:cfg.device||'', wa_delay_detik:String(cfg.delay??15), wa_jitter_detik:String(cfg.jitter??10), wa_max_per_run:String(cfg.maxrun??20), wa_jam_mulai:cfg.mulai||'07:00', wa_jam_selesai:cfg.selesai||'21:00', wa_public_base:cfg.public_base||'', wa_kwitansi_image:!!cfg.img },
   onSubmit: async ({ value }) => {
    try{ const r=await apiFetch('/api/wa_settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)}); const d=await r.json().catch(()=>({})); if(!r.ok||d.success===false){toast.error(d.message||'Gagal');return;} toast.success(d.message||'Pengaturan disimpan'); refreshPage(); }catch{toast.error('Gagal')}
   },
@@ -15,6 +15,7 @@ export default function WaSettingsForm({cfg}:any){ const [test,setTest]=React.us
  async function sendTest(){ if(!test.trim()){toast.error('Isi nomor tujuan tes.');return;} try{ const r=await apiFetch('/api/wa_settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test',test_target:test})}); const d=await r.json().catch(()=>({})); if(!r.ok||d.success===false){toast.error(d.message||'Tes gagal');return;} toast.success(d.message||'Terkirim'); }catch{toast.error('Gagal')} }
  return (<div className="space-y-4">
  <Card><CardHeader><CardTitle>Konfigurasi Gateway</CardTitle></CardHeader><CardContent><form onSubmit={e=>{e.preventDefault(); void form.handleSubmit();}} className="space-y-4" noValidate>
+ <form.Field name="wa_gateway_mode">{(field:any)=>(<div className="space-y-1.5"><Label htmlFor="wa-mode">Mode Gateway</Label><select id="wa-mode" aria-label="Mode gateway WhatsApp" className="flex h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base sm:h-10 sm:text-sm" value={field.state.value} onChange={e=>field.handleChange(e.target.value)}><option value="gowa">GOWA (gateway terpisah)</option><option value="baileys">Baileys langsung di Belink</option></select><p className="text-sm text-muted-foreground">Baileys: scan QR di tab Sambungkan, sesi tersimpan di server Belink. Selama Baileys belum terhubung, kiriman otomatis fallback ke GOWA di bawah.</p></div>)}</form.Field>
  <form.Field name="wa_enabled">{(field:any)=>(<div className="space-y-1.5"><Label htmlFor="wa-enabled">Gateway WhatsApp Aktif</Label><div className="flex h-9 items-center"><Switch id="wa-enabled" aria-label="Gateway WhatsApp aktif" checked={field.state.value} onCheckedChange={v=>field.handleChange(v)}/></div></div>)}</form.Field>
  <div className="grid gap-3 sm:grid-cols-2">
  <TextField form={form} name="wa_api_url" id="wa-url" label="Base URL GOWA" placeholder="http://127.0.0.1:3000" validators={{onChange:urlOpsional('Base URL GOWA')}}/>

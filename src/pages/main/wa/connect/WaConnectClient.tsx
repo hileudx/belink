@@ -15,10 +15,10 @@ export default function WaConnectClient({initial}:any){
  const busy=actMutation.isPending;
  async function act(action:string){ try{ const {status:s,data}=await actMutation.mutateAsync(action); if(data.message) setMsg(data.message); if(data.qr_image_url) setQr(data.qr_image_url); if(s>=400||data.success===false){ toast.error(data.message||'Gagal'); } else if(data.message){ toast.success(data.message); } if(action==='logout'||action==='stop'){ setQr(null); } }catch{ toast.error('Gagal menghubungi server'); } }
  const connected=status?.ok||status?.connected;
- const qrTampil=connected?null:qr; const msgTampil=msg||(data?.success===false?data.message:'');
+ const qrTampil=connected?null:(data?.status?.qr_image_url||qr); const msgTampil=msg||(data?.success===false?data.message:'');
  return (<div className="space-y-4">
  <Card><CardHeader><CardTitle className="flex items-center gap-2">Status Koneksi {connected?<Badge>Terhubung</Badge>:<Badge variant="destructive">Belum terhubung</Badge>}</CardTitle><CardDescription>{labelPesanGateway(status?.message)||'Memuat status...'}</CardDescription></CardHeader><CardContent>
- <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={()=>act('start')}>{busy?<Loader2 className="animate-spin"/>:null}Buat QR / Hubungkan</Button><Button variant="outline" disabled={busy} onClick={()=>act('status')}>Muat Ulang Status</Button></div>
+ <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={()=>act('start')}>{busy?<Loader2 className="animate-spin"/>:null}Buat QR / Hubungkan</Button><Button variant="outline" disabled={busy} onClick={()=>act('status')}>Muat Ulang Status</Button><Button variant="outline" disabled={busy} onClick={()=>act('logout')}>Keluar / Ganti Nomor</Button></div>
  {msgTampil?<Alert className="mt-4"><AlertDescription>{labelPesanGateway(msgTampil)}</AlertDescription></Alert>:null}
  </CardContent></Card>
  <Card><CardHeader><CardTitle>Scan QR</CardTitle><CardDescription>Pindai dengan WhatsApp &gt; Perangkat Tertaut. QR berganti berkala — klik Buat QR bila kedaluwarsa.</CardDescription></CardHeader><CardContent>

@@ -1,14 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { getSetting } from '@/lib/server/db';
 import { fail, json, requireCap, sanitizeOperatorMessage } from '@/lib/server/auth';
-import { gowaQrLogin, gowaStatus } from '@/lib/server/wa';
+import { waGatewayStatus, waLogout, waQrStart } from '@/lib/server/wa';
 
 async function GET(req: Request) {
   const u = await requireCap(req, 'wa.connect'); if (u instanceof Response) return u;
   const url = new URL(req.url);
   const action = url.searchParams.get('action') || 'status';
-  if (action === 'status') return json({ success:true, mode:'gowa', status:await gowaStatus() });
-  if (action === 'logout' || action === 'stop') return json({ success:true,mode:'gowa',message:'Logout/hentikan device dari dashboard GOWA (Belink hanya memakai API GOWA).' });
+  if (action === 'status') { const status = await waGatewayStatus(); return json({ success:true, mode:status.mode, status }); }
+  if (action === 'logout' || action === 'stop') { const r = await waLogout(); return json({ success:true, mode:r.mode, message:r.message }); }
   if (action === 'image') {
     const link = url.searchParams.get('qr') || '';
     const base = (await getSetting('wa_api_url','')).replace(/\/+$/,'');
@@ -27,10 +27,11 @@ async function GET(req: Request) {
       return new Response(await res.arrayBuffer(),{headers:{'Content-Type':res.headers.get('content-type') || 'image/png','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
     } catch(e:any) { console.error('[gowa_qr image]', e); return fail('Gagal ambil gambar QR.',502); }
   }
-  const result = await gowaQrLogin();
+  const result:any = await waQrStart();
   if (!result.ok) return fail(sanitizeOperatorMessage(result.message || 'Gagal membuat QR.'),502);
   const device = await getSetting('wa_device_id','');
-  if (result.already_logged_in) return json({success:true,mode:'gowa',device_id:device || null,already_logged_in:true,message:'Sudah terhubung (sudah login). QR tidak diperlukan.'});
+  if (result.already_logged_in) return json({success:true,mode:result.mode,device_id:device || null,already_logged_in:true,message:result.mode==='baileys' ? (result.message || 'Sudah terhubung. QR tidak diperlukan.') : 'Sudah terhubung (sudah login). QR tidak diperlukan.'});
+  if (result.mode === 'baileys') return json({success:true,mode:'baileys',qr_image_url:result.qr_image_url || '',message:result.message || 'Pindai QR dengan WhatsApp > Perangkat Tertaut.'});
   const qrLink = String(result.qr_link || '');
   return json({success:true,mode:'gowa',device_id:device || null,qr_link:qrLink,qr_duration:result.qr_duration,qr_image_url:'/api/gowa_qr?action=image&qr='+encodeURIComponent(qrLink)});
 }

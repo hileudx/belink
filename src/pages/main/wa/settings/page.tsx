@@ -11,6 +11,6 @@ export default function Page(){
   const gateway=d?.gatewayStatus||{};
   return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">WhatsApp</p><h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Pengaturan WA</h1></div>
   {err?<p className="text-sm text-destructive">{err}</p>:null}
-  <Card><CardHeader><CardTitle>Status Gateway</CardTitle><CardDescription>Mode: GOWA</CardDescription></CardHeader><CardContent><div className="flex flex-wrap items-center gap-2">{gateway.ok?<Badge>Terhubung</Badge>:<Badge variant="destructive">Belum terhubung</Badge>}<span className="text-sm text-muted-foreground">{labelPesanGateway(gateway.message)}</span><Badge variant="outline">{d?.pending||0} antrean menunggu</Badge></div></CardContent></Card>
+  <Card><CardHeader><CardTitle>Status Gateway</CardTitle><CardDescription>Mode: {d?.cfg?.mode==='baileys'?'Baileys langsung di Belink':'GOWA'}</CardDescription></CardHeader><CardContent><div className="flex flex-wrap items-center gap-2">{gateway.ok?<Badge>Terhubung</Badge>:<Badge variant="destructive">Belum terhubung</Badge>}<span className="text-sm text-muted-foreground">{labelPesanGateway(gateway.message)}</span><Badge variant="outline">{d?.pending||0} antrean menunggu</Badge></div></CardContent></Card>
   {d?<WaSettingsForm cfg={d.cfg}/>:<p className="text-sm text-muted-foreground">Memuat…</p>}</div>);
 }
