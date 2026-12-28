@@ -34,10 +34,10 @@ export default function AppHeader({ user, appName, appLogo, loggingOut, onLogout
   }
 
   return (
-    <header className="sticky top-0 z-50 flex w-full shrink-0 bg-[linear-gradient(90deg,#e0f2fe,#f2f9fd_55%)] dark:bg-[linear-gradient(90deg,#0c3a57,#071c2c_55%)] xl:border-b">
+    <header className="sticky top-0 z-50 flex w-full shrink-0 max-md:relative max-md:z-0 bg-[linear-gradient(90deg,#e0f2fe,#f2f9fd_55%)] max-md:bg-[linear-gradient(160deg,#0284c7,#0369a1_55%,#075985)] dark:bg-[linear-gradient(90deg,#0c3a57,#071c2c_55%)] dark:max-md:bg-[linear-gradient(160deg,#0369a1,#075985_55%,#0c4a6e)] xl:border-b">
       <div className="flex grow flex-col items-center justify-between xl:flex-row xl:px-6">
         {/* Left side content */}
-        <div className="flex w-full items-center justify-between gap-2 border-b px-3 py-3 sm:gap-4 xl:justify-normal xl:border-b-0 xl:px-0 xl:py-4">
+        <div className="flex w-full items-center justify-between gap-2 border-b px-3 py-3 max-md:border-b-0 max-md:pt-4 max-md:pb-10 sm:gap-4 xl:justify-normal xl:border-b-0 xl:px-0 xl:py-4">
           {/* Di HP navigasi lewat menu bawah + Lainnya, trigger sidebar disembunyikan */}
           <SidebarTrigger
             variant="outline"
@@ -48,13 +48,13 @@ export default function AppHeader({ user, appName, appLogo, loggingOut, onLogout
 
           <Link to="/dashboard" className="flex items-center gap-2 xl:hidden">
             {appLogo ? (
-              <img src={appLogo} alt={appName} className="h-8 w-auto max-w-[150px] object-contain dark:hidden" />
+              <img src={appLogo} alt={appName} className="h-8 w-auto max-w-[150px] object-contain max-md:rounded-[10px] max-md:bg-white/95 max-md:px-1.5 max-md:py-1 dark:rounded-[10px] dark:bg-white/95 dark:px-1.5 dark:py-1" />
             ) : (
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground max-md:bg-white/20 max-md:text-white">
                 <Receipt className="h-4 w-4" />
               </span>
             )}
-            <span className="font-heading text-base font-semibold">{appName}</span>
+            <span className="font-heading text-base font-semibold max-md:text-white">{appName}</span>
           </Link>
 
           <Button

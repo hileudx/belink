@@ -32,7 +32,8 @@ export default function AppShell({ user, appName, appLogo, children }: any) {
       <AppSidebar user={user} appName={appName} appLogo={appLogo} />
       <SidebarInset>
         <AppHeader user={user} appName={appName} appLogo={appLogo} loggingOut={loggingOut} onLogout={logout} />
-        <main className="min-w-0 flex-1 p-4 pb-24 mx-auto w-full max-w-(--breakpoint-2xl) md:p-6">
+        {/* HP: konten jadi sheet terang sudut membulat menimpa header biru */}
+        <main className="min-w-0 flex-1 p-4 pb-24 mx-auto w-full max-w-(--breakpoint-2xl) max-md:relative max-md:z-10 max-md:-mt-6 max-md:rounded-t-[28px] max-md:bg-[#f8fcfe] max-md:pt-7 dark:max-md:bg-background md:p-6">
           {children}
         </main>
       </SidebarInset>

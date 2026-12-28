@@ -78,7 +78,7 @@ function Inner() {
     <div className="stagger space-y-6">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">WhatsApp</p>
-        <h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Log Pengiriman WA</h1>
+        <h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Log Pengiriman WA</h1>
         <p className="text-sm text-muted-foreground">{d ? `${total} log${adaFilter ? ' sesuai filter' : ''}` : 'Memuat…'}</p>
       </div>
       {err ? <p className="text-sm text-destructive">{err}</p> : null}

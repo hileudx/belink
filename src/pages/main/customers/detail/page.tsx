@@ -23,7 +23,7 @@ function Inner(){
   const totalLunas=invoices.filter((i:any)=>['paid','lunas'].includes(i.status)).reduce((s:number,i:any)=>s+Number(i.total_tagihan||0),0);
   return (<div className="stagger space-y-6">
     <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-      <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{c.nama_pelanggan}</h1><p className="text-sm text-muted-foreground">{c.pppoe_username||'-'} — {c.status==='isolir'?'Isolir':'Aktif'}</p></div>
+      <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{c.nama_pelanggan}</h1><p className="text-sm text-muted-foreground">{c.pppoe_username||'-'} — {c.status==='isolir'?'Isolir':'Aktif'}</p></div>
       <div className="grid grid-cols-2 gap-2 [&_button]:min-h-11 [&_button]:w-full sm:flex sm:flex-wrap sm:items-center xl:max-w-xl xl:justify-end"><CustomerRemoteButton row={c}/><CustomerInvoiceButton row={c}/><CustomerEditForm row={c} routers={d.routers||[]} packages={d.packages||[]}/><CustomerDeleteButton row={c}/></div>
     </div>
     <Card><CardHeader><CardTitle>Informasi Pelanggan</CardTitle></CardHeader><CardContent>

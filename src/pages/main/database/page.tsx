@@ -90,7 +90,7 @@ export default function Page() {
     <div className="stagger space-y-6">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pengaturan</p>
-        <h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Impor / Ekspor DB</h1>
+        <h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Impor / Ekspor DB</h1>
         {d ? <p className="text-sm text-muted-foreground">{sqlite ? `SQLite lokal (${fmtSize(d.sizeBytes)})` : d.mode}</p> : null}
       </div>
       {err ? <p className="text-sm text-destructive">{err}</p> : !d ? <p className="text-sm text-muted-foreground">Memuat…</p> : (

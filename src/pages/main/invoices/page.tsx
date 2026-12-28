@@ -102,7 +102,7 @@ function Inner(){
     return cols;
   },[canWa,canAdmin,allSelected,eligibleRows,selected,filter,q,periode,sort,dir,showPay]);
   const table = useReactTable({ data: rows, columns, state:{ sorting }, manualSorting:true, manualPagination:true, pageCount: Math.max(1,Math.ceil(total/perPage)), getCoreRowModel: getCoreRowModel(), getRowId:(r:any)=>String(r.id) });
-  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{filterLabel}</h1><p className="text-sm text-muted-foreground">{total} tagihan</p></div>
+  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{filterLabel}</h1><p className="text-sm text-muted-foreground">{total} tagihan</p></div>
   <CategoryTabs label="Kategori tagihan" items={tabs}/>
   {err?<p className="text-sm text-destructive">{err}</p>:null}
   <form method="get" action="/invoices" onSubmit={(e)=>{e.preventDefault();applyFilters();}} className="flex flex-wrap items-end gap-2">

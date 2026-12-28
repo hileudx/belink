@@ -60,7 +60,7 @@ function Inner(){
   const tabHref=(st:string)=>{ const qs=new URLSearchParams(); if(st)qs.set('status',st); if(koneksi)qs.set('koneksi',koneksi); if(kata)qs.set('q',kata); const t=qs.toString(); return '/customers'+(t?'?'+t:''); };
   const tabs=[{label:'Semua',href:tabHref(''),active:!status},{label:'Aktif',href:tabHref('aktif'),active:status==='aktif'},{label:'Isolir',href:tabHref('isolir'),active:status==='isolir'}];
   return (<div className="stagger space-y-6"><div>
-    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{title}</h1>
+    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{title}</h1>
     <p className="text-sm text-muted-foreground">{filterLabel||'Semua pelanggan'} — {total} data</p>
     <div className="mt-4"><CategoryTabs label="Kategori pelanggan" items={tabs}/></div>
     <form method="get" action="/customers" onSubmit={(e)=>{e.preventDefault();search.flush();}} className="mt-4 flex w-full max-w-md flex-wrap gap-2">
