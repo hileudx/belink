@@ -21,7 +21,7 @@ function Inner(){
   const { data: d, error: qErr } = useApiQuery(['unmanaged',pg], '/api/unmanaged/data' + (qs.toString() ? '?' + qs.toString() : ''));
   const err = qErr ? qErr.message : '';
   const rows=d?.rows||[], down=d?.down||[], total=d?.total??rows.length, page=d?.page||1, perPage=d?.perPage||25;
-  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">PPPoE Belum Terdaftar</h1></div>
+  return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">PPPoE Belum Terdaftar</h1></div>
   {err?<p className="text-sm text-destructive">{err}</p>:null}
   {down.length?<Alert variant="destructive"><AlertTitle>Router tidak terjangkau</AlertTitle><AlertDescription>{down.join(', ')}</AlertDescription></Alert>:null}
   <Card><CardHeader><CardTitle>Hasil Scan — {total} sesi</CardTitle><CardDescription>Dari {d?.routerCount||0} router</CardDescription></CardHeader><CardContent>

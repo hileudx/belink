@@ -34,7 +34,7 @@ function Inner() {
       <div className="stagger space-y-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">WhatsApp</p>
-          <h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">WhatsApp</h1>
+          <h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">WhatsApp</h1>
         </div>
         <p className="text-sm text-muted-foreground">
           Akun Anda tidak memiliki izin untuk membuka halaman WhatsApp mana pun.{' '}

@@ -67,7 +67,7 @@ export default function MobileBottomNav({ user, loggingOut, onLogout }: any) {
   return (
     <nav
       aria-label="Menu utama"
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-[#eaf6fd]/95 backdrop-blur dark:bg-[#062033]/95 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 backdrop-blur dark:bg-[#062033]/95 md:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <div className="flex">

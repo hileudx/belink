@@ -183,7 +183,7 @@ export default function Page() {
       <style>{`@media print { aside, header, footer, [data-slot="sidebar"] { display: none !important; } main { padding: 0 !important; } @page { margin: 10mm; } }`}</style>
       <div className="print:hidden">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Hotspot</p>
-        <h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Voucher Hotspot</h1>
+        <h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Voucher Hotspot</h1>
       </div>
       {err ? <p className="text-sm text-destructive print:hidden">{err}</p> : null}
 

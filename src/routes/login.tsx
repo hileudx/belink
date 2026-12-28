@@ -1,7 +1,10 @@
-// Layout auth Belink: latar dasar netral, lingkaran besar gradasi biru
-// langit memenuhi kira-kira setengah layar dari atas. Logo di dalam
-// lingkaran, kartu login melintasi tepi lingkaran supaya tetap menyatu,
-// tidak full halaman. Biru langit terang, bukan biru tua.
+// Layout auth Belink.
+// HP: bagian atas gradasi biru agak tua sama dengan header HP
+// (160deg #0284c7 -> #0369a1 -> #075985) menyatu status bar, logo dalam
+// chip putih, kartu login putih membulat menimpa tepi bawah area biru.
+// Desktop (lg): putih minimalis tanpa kartu — logo polos di tengah atas,
+// form rata di latar terang, aksen biru hanya di tombol Masuk.
+// Tanpa nama aplikasi di bawah logo.
 import { createFileRoute } from '@tanstack/react-router';
 import * as React from 'react';
 import LoginPageInner from '@/pages/auth/login/page';
@@ -9,6 +12,9 @@ import LoginDecoration from '@/components/layout/login-decoration';
 import ThemeToggleButton from '@/components/layout/theme-toggler';
 
 export const Route = createFileRoute('/login')({ component: LoginPage });
+
+const gradient =
+  'bg-[linear-gradient(160deg,#0284c7,#0369a1_55%,#075985)] dark:bg-[linear-gradient(160deg,#0369a1,#075985_55%,#0c4a6e)]';
 
 function LoginPage() {
   const [appName, setAppName] = React.useState('Belink');
@@ -26,34 +32,30 @@ function LoginPage() {
   }, []);
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-sky-50 dark:bg-slate-950">
-      {/* Lingkaran biru langit setengah layar dari atas, tepi bawahnya
-          melengkung melintasi kartu login. Di mobile lingkarannya
-          menyesuaikan lebar layar supaya tetap ±setengah layar. */}
+    <div className="relative flex min-h-svh flex-col overflow-hidden bg-[#f8fcfe] dark:bg-background">
+      {/* HP: area atas biru agak tua, gradasi sama dengan header HP */}
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-0 aspect-square w-[198vw] max-w-none -translate-x-1/2 -translate-y-[54%] overflow-hidden rounded-full bg-[linear-gradient(150deg,#38bdf8_0%,#7dd3fc_55%,#bae6fd_100%)] shadow-[0_24px_60px_-24px_rgb(2_132_199/0.45)] sm:w-[128vmin] sm:-translate-y-[50%] dark:bg-[linear-gradient(150deg,#075985_0%,#0284c7_55%,#38bdf8_100%)] dark:shadow-[0_24px_60px_-24px_rgb(2_132_199/0.35)]"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-[52svh] min-h-[340px] overflow-hidden lg:hidden ${gradient}`}
       >
-        {/* Dekorasi grid halus di dalam lingkaran, murni CSS */}
         <LoginDecoration />
-        {/* Cincin halus mengikuti tepi lingkaran untuk kedalaman */}
-        <div className="absolute inset-[7%] rounded-full border border-white/25 dark:border-white/15" />
-        <div className="absolute inset-[16%] rounded-full border border-white/15 dark:border-white/10" />
       </div>
 
-      <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-4 py-10 sm:px-6">
-        {/* Brand di dalam lingkaran, menyatu dengan background */}
-        <div className="mb-6 flex flex-col items-center text-center">
-          {appLogo ? (
-            <span className="mb-3 flex size-20 items-center justify-center rounded-[1.75rem] bg-white/25 p-2.5 shadow-lg shadow-sky-900/15 ring-1 ring-white/50 backdrop-blur-md dark:bg-white/15 dark:ring-white/30">
-              <img src={appLogo} alt={appName} className="max-h-full w-auto object-contain drop-shadow-sm" />
-            </span>
-          ) : null}
-          <p className="text-sm font-medium text-sky-950/85 dark:text-white/90">Sistem billing &amp; manajemen pelanggan</p>
-        </div>
+      <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6 lg:max-w-[400px] lg:px-0">
+        {/* Logo dalam chip putih di area biru (HP saja), tanpa nama aplikasi */}
+        {appLogo ? (
+          <span className="mb-8 flex size-20 items-center justify-center rounded-[1.75rem] bg-white/95 p-2.5 shadow-lg shadow-sky-950/25 ring-1 ring-white/60 lg:hidden">
+            <img src={appLogo} alt={appName} className="max-h-full w-auto object-contain" />
+          </span>
+        ) : null}
 
-        {/* Kartu login melayang melintasi tepi lingkaran */}
-        <div className="w-full rounded-3xl border border-white/60 bg-card/95 p-6 shadow-2xl shadow-sky-900/20 backdrop-blur sm:p-8 dark:border-white/15 dark:bg-card/90">
+        {/* Desktop: logo polos di tengah atas, tanpa chip/kartu */}
+        {appLogo ? (
+          <img src={appLogo} alt={appName} className="mb-10 hidden size-24 object-contain lg:block" />
+        ) : null}
+
+        {/* HP: kartu putih membulat menimpa biru. Desktop: form rata tanpa kartu. */}
+        <div className="w-full rounded-[28px] border border-white/60 bg-card p-6 shadow-2xl shadow-sky-950/20 sm:p-8 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none dark:border-white/15">
           <LoginPageInner />
         </div>
       </main>
