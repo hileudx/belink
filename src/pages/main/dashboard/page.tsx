@@ -28,7 +28,7 @@ function StatCard({ label, value, icon: Icon, href, tone }: any) {
 }
 
 // Dashboard hanya ringkasan pelanggan (arahan pengguna 2026-12-24):
-// pelanggan aktif, isolir, sesi PPPoE online, dan pelanggan off (urutan akhir).
+// pelanggan aktif, isolir, online, dan off (urutan akhir).
 export default function DashboardPage() {
   const { data: d, error: qErr } = useApiQuery(['dashboard'], '/api/dashboard');
   const err = qErr ? (qErr.message === 'Gagal memuat data.' ? 'Gagal memuat dashboard.' : qErr.message) : '';
@@ -38,7 +38,7 @@ export default function DashboardPage() {
     { label: 'Pelanggan Aktif', value: p.aktif, icon: UserCheck, href: '/customers?status=aktif', tone: 'brand' },
     { label: 'Pelanggan Isolir', value: p.isolir, icon: UserX, href: '/customers?status=isolir', tone: 'alert' },
     // "Online" = sesi PPPoE aktif pada sinkronisasi terakhir, bukan cek live.
-    { label: 'Sesi PPPoE Online', value: p.online, icon: Wifi, href: '/customers?status=aktif&koneksi=online', tone: 'ok' },
+    { label: 'Pelanggan Online', value: p.online, icon: Wifi, href: '/customers?status=aktif&koneksi=online', tone: 'ok' },
     { label: 'Pelanggan Off', value: p.off, icon: WifiOff, href: '/customers?status=aktif&koneksi=offline', tone: 'neutral' },
   ] : [];
   // Peringatan kebasian data koneksi: sesi online terakhir terlihat >15 menit
