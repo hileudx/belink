@@ -62,10 +62,11 @@ export default function AppHeader({ user, appName, appLogo, loggingOut, onLogout
             size="icon"
             onClick={() => setApplicationMenuOpen(!isApplicationMenuOpen)}
             aria-label="Menu aplikasi"
-            className="xl:hidden"
+            className="max-md:hidden xl:hidden"
           >
             <Ellipsis className="size-6" />
           </Button>
+          <span aria-hidden="true" className="size-9 md:hidden" />
 
           <div className="hidden xl:block">
             <form onSubmit={onSearch}>

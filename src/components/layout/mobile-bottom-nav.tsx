@@ -2,18 +2,23 @@
 // Tagihan, WA, Lainnya. Menu sisa dibuka sebagai sheet dari bawah.
 // Desktop tidak berubah (sidebar tetap), komponen ini md:hidden.
 import * as React from "react";
-import { Gauge, Users, Receipt, MessageCircle, Menu } from "lucide-react";
+import { Gauge, Users, Receipt, MessageCircle, Menu, ChevronRight, LogOut } from "lucide-react";
 import { Link, useLocation } from "@/lib/router";
 import { cn } from "cn";
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose,
 } from "@/components/ui/sheet";
 import { buildGroups, canUser } from "@/components/layout/app-sidebar";
+import ThemeToggleButton from "@/components/layout/theme-toggler";
 
-export default function MobileBottomNav({ user }: any) {
+export default function MobileBottomNav({ user, loggingOut, onLogout }: any) {
   const pathname = useLocation().pathname || "/";
   const [open, setOpen] = React.useState(false);
   const groups = React.useMemo(() => buildGroups(user), [user]);
+  const canProfile = user?.role === "super_admin" || (user?.permissions || []).includes("profile.view");
+  const initials = (user?.name || user?.username || "?")
+    .split(" ").map((x: string) => x[0]).slice(0, 2).join("").toUpperCase();
+  const roleLabel = String(user?.role || "").replace("_", " ");
 
   const items: any[] = [];
   if (canUser(user, "dashboard")) items.push({
@@ -96,6 +101,41 @@ export default function MobileBottomNav({ user }: any) {
                   </div>
                 </div>
               ))}
+              {/* Profil + Keluar di HP tinggal di paling bawah; header bersih tanpa titik tiga */}
+              <div className="mt-2 border-t pt-4">
+                {canProfile ? (
+                  <SheetClose asChild>
+                    <Link to="/profile" className="flex items-center gap-3 rounded-2xl bg-sky-50 px-4 py-3 dark:bg-sky-500/15">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent text-sm font-semibold text-accent-foreground">{initials}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{user?.name}</span>
+                        <span className="block truncate text-xs capitalize text-muted-foreground">@{user?.username} • {roleLabel}</span>
+                      </span>
+                      <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+                    </Link>
+                  </SheetClose>
+                ) : (
+                  <div className="flex items-center gap-3 rounded-2xl bg-sky-50 px-4 py-3 dark:bg-sky-500/15">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent text-sm font-semibold text-accent-foreground">{initials}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{user?.name}</span>
+                      <span className="block truncate text-xs capitalize text-muted-foreground">@{user?.username} • {roleLabel}</span>
+                    </span>
+                  </div>
+                )}
+                <div className="mt-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={loggingOut}
+                    onClick={() => onLogout?.()}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600 disabled:opacity-50 dark:bg-red-500/15 dark:text-red-400"
+                  >
+                    <LogOut className="size-5" />
+                    {loggingOut ? "Keluar…" : "Keluar"}
+                  </button>
+                  <ThemeToggleButton />
+                </div>
+              </div>
             </div>
           </SheetContent>
         </Sheet>

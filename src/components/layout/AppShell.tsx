@@ -36,7 +36,7 @@ export default function AppShell({ user, appName, appLogo, children }: any) {
           {children}
         </main>
       </SidebarInset>
-      <MobileBottomNav user={user} />
+      <MobileBottomNav user={user} loggingOut={loggingOut} onLogout={logout} />
     </SidebarProvider>
   );
 }
