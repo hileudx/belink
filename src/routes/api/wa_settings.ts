@@ -85,7 +85,11 @@ async function POST(req: Request) {
     } else updates.wa_public_base = '';
   }
   if (has('wa_kwitansi_image')) updates.wa_kwitansi_image = (b.wa_kwitansi_image === true || b.wa_kwitansi_image === 1 || b.wa_kwitansi_image === '1') ? '1' : '0';
-  if (has('wa_mode') || has('wa_gateway_mode')) updates.wa_mode = 'gowa';
+  if (has('wa_mode') || has('wa_gateway_mode')) {
+    const mode = String(b.wa_mode ?? b.wa_gateway_mode ?? 'gowa');
+    if (mode !== 'gowa' && mode !== 'baileys') return fail('Mode gateway WA tidak dikenal (gowa/baileys).',400);
+    updates.wa_mode = mode;
+  }
   try {
     for (const [key,value] of Object.entries(updates)) await saveSetting(key,value);
     // GET /api/wa/settings/data tidak mengirim token utuh, jadi form

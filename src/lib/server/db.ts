@@ -352,6 +352,7 @@ export async function saveSetting(key: string, value: string) {
 
 export const defaultSettings: Record<string, string> = {
   wa_enabled: '0',
+  wa_mode: 'gowa',
   wa_api_url: 'http://127.0.0.1:3000',
   wa_api_token: '',
   wa_device_id: '',

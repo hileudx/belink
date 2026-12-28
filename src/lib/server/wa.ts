@@ -2,6 +2,31 @@ import { getSetting, queryAll, queryExec, queryOne, txExecResult } from './db';
 import { renderReceipt } from './receipt';
 import { acquireLease, releaseLease } from './sync';
 import { jakartaPlusMinutes, nowJakarta, timeJakartaHHMM, todayJakarta } from './time';
+import { baileysConnected, baileysStatus, sendBaileysImage, sendBaileysText, startBaileys, stopBaileys } from './baileys';
+
+export type WaMode = 'gowa' | 'baileys';
+export async function waMode(): Promise<WaMode> {
+  return (await getSetting('wa_mode', 'gowa')) === 'baileys' ? 'baileys' : 'gowa';
+}
+// Mode Baileys: pastikan socket jalan (mis. setelah restart/mode baru
+// diganti). Tunggu sebentar hanya bila sesi lama mungkin tersambung lagi;
+// bila masih perlu scan QR, pemanggil fallback ke GOWA.
+async function ensureBaileys(): Promise<boolean> {
+  if (baileysConnected()) return true;
+  await startBaileys().catch(() => {});
+  for (let i = 0; i < 10 && !baileysConnected(); i++) {
+    const status = await baileysStatus();
+    if (status.state === 'qr' || status.state === 'logged_out') break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return baileysConnected();
+}
+// Status gateway sesuai mode terpilih; bentuknya sama untuk UI.
+export async function waGatewayStatus() {
+  const mode = await waMode();
+  const status = mode === 'baileys' ? await baileysStatus() : await gowaStatus();
+  return { mode, ...status };
+}
 
 export function normalizeWaPhone(raw: string) {
   let d = raw.replace(/\D/g, '');
@@ -101,6 +126,14 @@ export async function sendWaImage(customerId:number,type:string,phone:string,cap
   const target=normalizeWaPhone(phone);
   if(!target){await logWa(customerId,type,phone,caption,'gagal','nomor tidak valid');return {ok:false,message:'Nomor WA tidak valid.'};}
   try {
+    if ((await waMode()) === 'baileys' && (await ensureBaileys())) {
+      const result = await sendBaileysImage(target, caption, imagePath);
+      await logWa(customerId,type,target,caption,result.ok?'terkirim':'gagal',result.message);
+      return result;
+    }
+    // Mode Baileys tapi belum terhubung: fallback gateway lama (GOWA)
+    // sampai Baileys terbukti. Fallback hanya sebelum kirim, jadi tidak
+    // ada risiko pesan dobel dari dua jalur.
     const file=await (await import('node:fs/promises')).readFile(imagePath);
     const form=new FormData();
     form.set('phone',target); form.set('caption',caption);
@@ -122,6 +155,11 @@ export async function sendWa(customerId: number, type: string, phone: string, me
   const target = normalizeWaPhone(phone);
   if (!target) { await logWa(customerId,type,phone,message,'gagal','nomor tidak valid'); return { ok:false, message:'Nomor WA tidak valid.' }; }
   try {
+    if ((await waMode()) === 'baileys' && (await ensureBaileys())) {
+      const result = await sendBaileysText(target, message);
+      await logWa(customerId,type,target,message,result.ok?'terkirim':'gagal',result.message);
+      return result;
+    }
     const res = await gatewayFetch('POST','/send/message',{ phone:target, message });
     const ok = waOk(res.status,res.data);
     const resultMessage = String(res.data?.message || res.text || `GOWA HTTP ${res.status}`);
@@ -159,6 +197,24 @@ export async function gowaQrLogin() {
     const data = gowaData(res.data);
     return { ok:true, qr_link:data.qr_link || data.qrLink || data.qrcode || data.qrString || '', qr_duration:data.qr_duration, already_logged_in:!!data.is_logged_in };
   } catch (e: any) { return { ok:false, message:e?.message || 'Gagal menghubungi GOWA.' }; }
+}
+
+export async function waQrStart() {
+  if ((await waMode()) !== 'baileys') return { mode:'gowa' as const, ...(await gowaQrLogin()) };
+  await startBaileys();
+  // Beri socket kesempatan menerima QR pertama sebelum menjawab.
+  for (let i = 0; i < 20; i++) {
+    const status = await baileysStatus();
+    if (status.connected || status.qr_image_url) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  const status = await baileysStatus();
+  return { mode:'baileys' as const, ok:true, already_logged_in:status.connected, qr_image_url:status.qr_image_url, message:status.message };
+}
+export async function waLogout() {
+  if ((await waMode()) !== 'baileys') return { mode:'gowa' as const, message:'Logout/hentikan device dari dashboard GOWA (Belink hanya memakai API GOWA).' };
+  await stopBaileys(true);
+  return { mode:'baileys' as const, message:'Sesi Baileys dikeluarkan. Buat QR baru untuk menyambungkan lagi.' };
 }
 
 export async function sendInvoiceWhatsApp(invoice:any,admin:string,forcePaid=false) {

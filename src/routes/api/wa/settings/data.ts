@@ -1,17 +1,18 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { getSetting, queryOne } from '@/lib/server/db';
 import { json, requireCap } from '@/lib/server/auth';
-import { gowaStatus } from '@/lib/server/wa';
+import { waGatewayStatus } from '@/lib/server/wa';
 
 async function GET(req: Request) {
   const u = await requireCap(req, 'wa.settings');
   if (u instanceof Response) return u;
-  const status = await gowaStatus();
+  const status = await waGatewayStatus();
   const pendingRow = await queryOne("SELECT COUNT(*) as c FROM wa_queue WHERE status='pending'");
   return json({
     success: true,
     cfg: {
       enabled: (await getSetting('wa_enabled', '0')) === '1',
+      mode: status.mode,
       url: await getSetting('wa_api_url', 'http://127.0.0.1:3000'),
       // Token tidak pernah dikirim utuh ke browser. Form mengirim token
       // kosong bila tidak diubah, dan POST /api/wa_settings mempertahankan
