@@ -7,7 +7,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['.output/**', 'node_modules/**', 'src/routeTree.gen.ts', '.tanstack/**'] },
+  { ignores: ['.output/**', 'node_modules/**', 'src/routeTree.gen.ts', '.tanstack/**', 'public/sw.js'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
