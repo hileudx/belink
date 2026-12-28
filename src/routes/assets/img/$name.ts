@@ -12,11 +12,54 @@ const types: Record<string, string> = { png:'image/png', jpg:'image/jpeg', jpeg:
 // akses publik ke route ini.
 const PUBLIC_ASSETS = new Set(['app-logo.svg', 'app-logo.webp']);
 
+// Ikon PWA dibuat dari logo SVG saat diminta (sharp sudah jadi dependensi),
+// jadi repo tidak perlu menyimpan file PNG binary. Hasilnya di-cache di
+// memori proses; logo diganti = restart, ikon ikut baru.
+const ICON_SIZES: Record<string, { size: number; pad: number }> = {
+  'icon-192.png': { size: 192, pad: 0.12 },
+  'icon-512.png': { size: 512, pad: 0.12 },
+  // Maskable: logo lebih kecil di tengah supaya tidak terpotong bentuk ikon.
+  'icon-maskable-512.png': { size: 512, pad: 0.22 },
+};
+const iconCache = new Map<string, Buffer>();
+
+async function renderIcon(name: string): Promise<Buffer | null> {
+  const cached = iconCache.get(name);
+  if (cached) return cached;
+  const spec = ICON_SIZES[name];
+  if (!spec) return null;
+  try {
+    const sharp = (await import('sharp')).default;
+    const svg = await fs.readFile(path.join(path.resolve(process.cwd(), 'public', 'assets', 'img'), 'app-logo.svg'));
+    const inner = Math.round(spec.size * (1 - spec.pad * 2));
+    const logo = await sharp(svg, { density: 300 })
+      .resize(inner, inner, { fit: 'inside' })
+      .png()
+      .toBuffer();
+    const icon = await sharp({
+      create: { width: spec.size, height: spec.size, channels: 4, background: '#eaf6fd' },
+    })
+      .composite([{ input: logo, gravity: 'center' }])
+      .png()
+      .toBuffer();
+    iconCache.set(name, icon);
+    return icon;
+  } catch {
+    return null;
+  }
+}
+
 async function GET(req: Request, ctx: { params: Promise<{ name: string }> }) {
   const { name } = await ctx.params;
   if (!name || path.basename(name) !== name || name.includes('..')) return new Response('Not found', { status:404 });
   const ext = path.extname(name).slice(1).toLowerCase();
   if (!types[ext]) return new Response('Not found', { status:404 });
+
+  if (ICON_SIZES[name]) {
+    const icon = await renderIcon(name);
+    if (!icon) return new Response('Not found', { status:404 });
+    return new Response(new Uint8Array(icon), { headers: { 'Content-Type':'image/png', 'Cache-Control':'public, max-age=86400', 'X-Content-Type-Options':'nosniff' } });
+  }
 
   if (PUBLIC_ASSETS.has(name)) {
     try {

@@ -2,7 +2,7 @@
 // Tagihan, WA, Lainnya. Menu sisa dibuka sebagai sheet dari bawah.
 // Desktop tidak berubah (sidebar tetap), komponen ini md:hidden.
 import * as React from "react";
-import { Gauge, Users, Receipt, MessageCircle, Menu, ChevronRight, LogOut } from "lucide-react";
+import { Gauge, Users, Receipt, MessageCircle, Menu, ChevronRight, LogOut, Download } from "lucide-react";
 import { Link, useLocation } from "@/lib/router";
 import { cn } from "cn";
 import {
@@ -14,6 +14,25 @@ import ThemeToggleButton from "@/components/layout/theme-toggler";
 export default function MobileBottomNav({ user, loggingOut, onLogout }: any) {
   const pathname = useLocation().pathname || "/";
   const [open, setOpen] = React.useState(false);
+  // Tombol Install PWA: muncul hanya bila browser menawarkan install
+  // (beforeinstallprompt) dan Belink belum terpasang sebagai aplikasi.
+  const [installPrompt, setInstallPrompt] = React.useState<any>(null);
+  React.useEffect(() => {
+    const onPrompt = (e: any) => { e.preventDefault(); setInstallPrompt(e); };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+  const installApp = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice.catch(() => null);
+    if (choice?.outcome === "accepted") setInstallPrompt(null);
+  };
   const groups = React.useMemo(() => buildGroups(user), [user]);
   const canProfile = user?.role === "super_admin" || (user?.permissions || []).includes("profile.view");
   const initials = (user?.name || user?.username || "?")
@@ -101,6 +120,16 @@ export default function MobileBottomNav({ user, loggingOut, onLogout }: any) {
                   </div>
                 </div>
               ))}
+              {installPrompt ? (
+                <button
+                  type="button"
+                  onClick={installApp}
+                  className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#38bdf8,#0284c7)] px-4 py-3 text-sm font-semibold text-white"
+                >
+                  <Download className="size-5" />
+                  Install Belink di HP
+                </button>
+              ) : null}
               {/* Profil + Keluar di HP tinggal di paling bawah; header bersih tanpa titik tiga */}
               <div className="mt-2 border-t pt-4">
                 {canProfile ? (
