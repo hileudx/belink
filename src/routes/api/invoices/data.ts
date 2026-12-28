@@ -3,17 +3,11 @@ import { queryAll, queryOne } from '@/lib/server/db';
 import { json, requireCap } from '@/lib/server/auth';
 import { invoiceFilter } from '@/lib/server/invoice-filter';
 
-function addDays(dateStr: string, days: number) {
-  const d = new Date(dateStr + 'T00:00:00Z');
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 async function GET(req: Request) {
   const u = await requireCap(req, 'invoices.view');
   if (u instanceof Response) return u;
   const sp = new URL(req.url).searchParams;
-  const { today, whereSql, params, orderSql } = invoiceFilter(sp);
+  const { whereSql, params, orderSql } = invoiceFilter(sp);
   const fromSql = ' FROM invoices i JOIN customers c ON c.id=i.customer_id';
 
   const perPage = 25;
@@ -31,23 +25,6 @@ async function GET(req: Request) {
   );
 
   const periodeRows = await queryAll('SELECT DISTINCT periode_bulan FROM invoices ORDER BY periode_bulan DESC LIMIT 24');
-  const sum = await queryOne(
-    `SELECT
-       SUM(CASE WHEN status NOT IN ('paid','lunas') AND batas_bayar >= ? THEN 1 ELSE 0 END) AS berjalan_count,
-       COALESCE(SUM(CASE WHEN status NOT IN ('paid','lunas') AND batas_bayar >= ? THEN total_tagihan ELSE 0 END),0) AS berjalan_total,
-       SUM(CASE WHEN status NOT IN ('paid','lunas') AND batas_bayar >= ? AND batas_bayar < ? THEN 1 ELSE 0 END) AS jatuh_tempo_count,
-       COALESCE(SUM(CASE WHEN status NOT IN ('paid','lunas') AND batas_bayar >= ? AND batas_bayar < ? THEN total_tagihan ELSE 0 END),0) AS jatuh_tempo_total,
-       SUM(CASE WHEN status NOT IN ('paid','lunas') AND batas_bayar < ? THEN 1 ELSE 0 END) AS nunggak_count,
-       COALESCE(SUM(CASE WHEN status NOT IN ('paid','lunas') AND batas_bayar < ? THEN total_tagihan ELSE 0 END),0) AS nunggak_total,
-       COUNT(DISTINCT CASE WHEN status NOT IN ('paid','lunas') AND batas_bayar < ? THEN customer_id END) AS nunggak_pelanggan
-     FROM invoices`,
-    [today, today, today, addDays(today, 8), today, addDays(today, 8), today, today, today]
-  );
-  const paidToday = await queryOne(
-    'SELECT COALESCE(SUM(nominal_bayar),0) as total FROM payments WHERE tanggal_bayar >= ? AND tanggal_bayar < ?',
-    [today, addDays(today, 1)]
-  );
-  const lunasHariIni = Number(paidToday?.total || 0);
 
   return json({
     success: true,
@@ -56,17 +33,6 @@ async function GET(req: Request) {
     page,
     perPage,
     periodes: periodeRows.map(r => String(r.periode_bulan)),
-    totalHariIni: lunasHariIni,
-    summary: {
-      berjalanCount: Number(sum?.berjalan_count || 0),
-      berjalanTotal: Number(sum?.berjalan_total || 0),
-      jatuhTempoCount: Number(sum?.jatuh_tempo_count || 0),
-      jatuhTempoTotal: Number(sum?.jatuh_tempo_total || 0),
-      nunggakCount: Number(sum?.nunggak_count || 0),
-      nunggakTotal: Number(sum?.nunggak_total || 0),
-      nunggakPelanggan: Number(sum?.nunggak_pelanggan || 0),
-      lunasHariIni,
-    },
   });
 }
 

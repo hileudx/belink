@@ -6,7 +6,7 @@ import { useSearchParams } from '@/lib/router';
 import { rupiah, formatTanggal, formatTanggalWaktu } from '@/lib/client/format';
 import { labelMetode } from '@/lib/client/labels';
 import InvoiceActions from './InvoiceActions';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -20,22 +20,38 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Download, Loader2, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { useDebouncedSearch } from '@/lib/client/useDebouncedSearch';
 function Inner(){
-  const sp = useSearchParams()[0];
+  const [sp, setSp] = useSearchParams();
   const filter=sp?.get('filter')||''; const page=Number(sp?.get('page')||'1')||1; const q=sp?.get('q')||''; const periode=sp?.get('periode')||''; const sort=sp?.get('sort')||'', dir=sp?.get('dir')==='desc'?'desc':'asc';
   const { data: me } = useMe();
   const perms = me?.permissions||[]; const isSuper = me?.user?.role==='super_admin';
   const canAdmin = perms.includes('invoices.pay'); const canWa = perms.includes('wa.send')||isSuper; const canView = perms.includes('invoices.view')||isSuper;
   const [selected,setSelected]=React.useState<any[]>([]); const [bulkBusy,setBulkBusy]=React.useState(false); const [confirmBulk,setConfirmBulk]=React.useState(false); const [bulkResult,setBulkResult]=React.useState<any>(null);
   const [density,setDensity]=useTableDensity();
-  const [qInput,setQInput]=React.useState(q); const [periodeInput,setPeriodeInput]=React.useState(periode);
+  const [periodeInput,setPeriodeInput]=React.useState(periode);
+  const search = useDebouncedSearch(q, (value) => {
+    const next = new URLSearchParams(sp?.toString() || '');
+    if (value) next.set('q', value); else next.delete('q');
+    next.delete('page');
+    setSp(next);
+  });
+  const qInput = search.input;
+  const applyFilters = () => {
+    search.cancel();
+    const next = new URLSearchParams(sp?.toString() || '');
+    if (qInput.trim()) next.set('q', qInput.trim()); else next.delete('q');
+    if (periodeInput) next.set('periode', periodeInput); else next.delete('periode');
+    next.delete('page');
+    setSp(next);
+  };
   const key=filter+'|'+page+'|'+q+'|'+periode;
-  React.useEffect(()=>{ setQInput(q); setPeriodeInput(periode); },[q,periode]);
+  React.useEffect(()=>{ setPeriodeInput(periode); },[periode]);
   React.useEffect(()=>{ setSelected([]); setConfirmBulk(false); },[key]);
   const qs=new URLSearchParams(); qs.set('page',String(page)); if(filter)qs.set('filter',filter); if(q)qs.set('q',q); if(periode)qs.set('periode',periode); if(sort){qs.set('sort',sort);qs.set('dir',dir);}
   const { data: d, error: qErr } = useApiQuery(['invoices',filter,page,q,periode,sort,dir], '/api/invoices/data?'+qs.toString());
   const err = qErr ? qErr.message : '';
-  const rows=d?.rows||[], total=d?.total||0, perPage=d?.perPage||25, cur=d?.page||page, totalHariIni=d?.totalHariIni??null, summary=d?.summary||null, periodes=d?.periodes||[];
+  const rows=d?.rows||[], total=d?.total||0, perPage=d?.perPage||25, cur=d?.page||page, periodes=d?.periodes||[];
   const filterLabel={berjalan:'Tagihan Berjalan',lunas:'Tagihan Lunas',nunggak:'Tagihan Nunggak'}[filter]||'Semua Tagihan';
   // Tab kategori sinkron dengan query `filter` yang sama dengan sidebar;
   // pencarian (q) & periode dipertahankan, halaman direset ke pertama.
@@ -89,17 +105,13 @@ function Inner(){
   return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{filterLabel}</h1><p className="text-sm text-muted-foreground">{total} tagihan</p></div>
   <CategoryTabs label="Kategori tagihan" items={tabs}/>
   {err?<p className="text-sm text-destructive">{err}</p>:null}
-  {totalHariIni!==null?<Alert><AlertTitle>Total lunas hari ini</AlertTitle><AlertDescription className="text-lg font-semibold">{rupiah(totalHariIni)}</AlertDescription></Alert>:null}
-  {summary?<div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-   {[{t:'Berjalan',n:summary.berjalanCount,v:summary.berjalanTotal},{t:'Jatuh tempo ≤7 hari',n:summary.jatuhTempoCount,v:summary.jatuhTempoTotal},{t:'Nunggak',n:summary.nunggakCount,v:summary.nunggakTotal,extra:summary.nunggakPelanggan!=null?`${summary.nunggakPelanggan} pelanggan`:undefined},{t:'Lunas hari ini',n:null,v:summary.lunasHariIni}].map((c:any)=>(<Card key={c.t}><CardHeader className="pb-2"><CardDescription>{c.t}</CardDescription><CardTitle className="text-base break-words sm:text-lg">{rupiah(c.v)}{c.n!=null?` • ${c.n} tagihan`:''}</CardTitle>{c.extra?<p className="text-xs text-muted-foreground">{c.extra}</p>:null}</CardHeader></Card>))}
-  </div>:null}
-  <form method="get" action="/invoices" className="flex flex-wrap items-end gap-2">
+  <form method="get" action="/invoices" onSubmit={(e)=>{e.preventDefault();applyFilters();}} className="flex flex-wrap items-end gap-2">
    {filter?<input type="hidden" name="filter" value={filter}/>:null}
-   <div className="min-w-[200px] flex-1 space-y-1"><Label htmlFor="inv-q">Cari</Label><Input id="inv-q" name="q" value={qInput} onChange={(e:any)=>setQInput(e.target.value)} placeholder="Nama / nomor tagihan / no. WA"/></div>
+   <div className="min-w-[200px] flex-1 space-y-1"><Label htmlFor="inv-q">Cari</Label><Input id="inv-q" name="q" value={qInput} onChange={(e:any)=>search.onChange(e.target.value)} placeholder="Nama / nomor tagihan / no. WA"/></div>
    <div className="space-y-1 w-[170px]"><Label htmlFor="inv-periode">Periode</Label><select id="inv-periode" name="periode" value={periodeInput} onChange={(e:any)=>setPeriodeInput(e.target.value)} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Semua periode</option>{periodes.map((pp:any)=><option key={pp} value={pp}>{pp}</option>)}</select></div>
    <Button type="submit" size="sm">Terapkan</Button>
    {canView?<Button type="button" size="sm" variant="outline" asChild title="Unduh CSV semua tagihan sesuai filter/kategori/pencarian aktif"><a href={exportHref} download><Download className="h-4 w-4"/>Ekspor CSV</a></Button>:null}
-   {(q||periode)?<a className="text-sm underline" href={filter?`/invoices?filter=${filter}`:'/invoices'}>Reset</a>:null}
+   {(q||periode)?<a className="text-sm underline" onClick={search.cancel} href={filter?`/invoices?filter=${filter}`:'/invoices'}>Reset</a>:null}
   </form>
   {canWa&&selectedRows.length>0?<div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/50 px-3 py-2" role="region" aria-label="Aksi bulk tagihan">
     <span className="text-sm font-medium">{selectedRows.length} tagihan dipilih</span>

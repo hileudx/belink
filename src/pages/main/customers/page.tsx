@@ -16,10 +16,17 @@ import CustomerNameLink from '@/components/shared/CustomerNameLink';
 import { DensityToggle, STICKY_ACTION_CELL, STICKY_ACTION_HEAD, densityTableClass, useTableDensity } from '@/components/shared/TableDensity';
 import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
+import { useDebouncedSearch } from '@/lib/client/useDebouncedSearch';
 function Inner(){
-  const sp = useSearchParams()[0]; const status=sp?.get('status')||'', koneksi=sp?.get('koneksi')||''; const kata=sp?.get('q')||'';
+  const [sp, setSp] = useSearchParams(); const status=sp?.get('status')||'', koneksi=sp?.get('koneksi')||''; const kata=sp?.get('q')||'';
   const sort=sp?.get('sort')||'', dir=sp?.get('dir')==='desc'?'desc':'asc';
   const [density,setDensity]=useTableDensity();
+  const search = useDebouncedSearch(kata, (value) => {
+    const next = new URLSearchParams(sp?.toString() || '');
+    if (value) next.set('q', value); else next.delete('q');
+    next.delete('page');
+    setSp(next);
+  });
   const { data: me } = useMe();
   const canView = !!me && ((me.permissions||[]).includes('customers.view') || me.user?.role==='super_admin');
   const qs=new URLSearchParams(); if(status)qs.set('status',status); if(koneksi)qs.set('koneksi',koneksi); if(kata)qs.set('q',kata); const pg=sp?.get('page'); if(pg)qs.set('page',pg); if(sort){qs.set('sort',sort);qs.set('dir',dir);}
@@ -56,11 +63,11 @@ function Inner(){
     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pelanggan</p><h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">{title}</h1>
     <p className="text-sm text-muted-foreground">{filterLabel||'Semua pelanggan'} — {total} data</p>
     <div className="mt-4"><CategoryTabs label="Kategori pelanggan" items={tabs}/></div>
-    <form method="get" action="/customers" className="mt-4 flex w-full max-w-md flex-wrap gap-2">
+    <form method="get" action="/customers" onSubmit={(e)=>{e.preventDefault();search.flush();}} className="mt-4 flex w-full max-w-md flex-wrap gap-2">
       {status?<input type="hidden" name="status" value={status}/>:null}{koneksi?<input type="hidden" name="koneksi" value={koneksi}/>:null}
-      <Input type="search" name="q" defaultValue={kata} placeholder="Cari nama, username PPPoE, WA, alamat…" aria-label="Cari pelanggan" className="min-w-0 flex-1"/>
+      <Input type="search" name="q" value={search.input} onChange={(e:any)=>search.onChange(e.target.value)} placeholder="Cari nama, username PPPoE, WA, alamat…" aria-label="Cari pelanggan" className="min-w-0 flex-1"/>
       <button type="submit" className="inline-flex min-h-11 shrink-0 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground sm:min-h-0">Cari</button>
-      {kata?<Link to={status||koneksi?`/customers?${new URLSearchParams({...(status?{status}:{}),...(koneksi?{koneksi}:{})}).toString()}`:'/customers'} className="inline-flex min-h-11 shrink-0 items-center rounded-md border px-3 text-sm sm:min-h-0">Hapus</Link>:null}
+      {kata?<Link onClick={search.cancel} to={status||koneksi?`/customers?${new URLSearchParams({...(status?{status}:{}),...(koneksi?{koneksi}:{})}).toString()}`:'/customers'} className="inline-flex min-h-11 shrink-0 items-center rounded-md border px-3 text-sm sm:min-h-0">Hapus</Link>:null}
       {canView?<Button type="button" variant="outline" asChild title="Unduh CSV semua pelanggan sesuai kategori/filter/pencarian aktif"><a href={'/api/customers/export'+(()=>{ const qs=new URLSearchParams(); if(status)qs.set('status',status); if(koneksi)qs.set('koneksi',koneksi); if(kata)qs.set('q',kata); const t=qs.toString(); return t?'?'+t:''; })()} download><Download className="h-4 w-4"/>Ekspor CSV</a></Button>:null}
     </form></div>
   {err?<p className="text-sm text-destructive">{err}</p>:null}
