@@ -14,6 +14,7 @@ import CustomerNameLink from '@/components/shared/CustomerNameLink';
 import { labelPesanGateway, labelStatusWa, labelTipeWa } from '@/lib/client/labels';
 import { formatTanggalWaktu } from '@/lib/client/format';
 import { MobileCard, MobileCards, MobileMeta } from '@/components/shared/ui';
+import { useDebouncedSearch } from '@/lib/client/useDebouncedSearch';
 
 
 const TIPE_OPTIONS = [
@@ -26,12 +27,32 @@ const TIPE_OPTIONS = [
 ];
 
 function Inner() {
-  const sp = useSearchParams()[0];
+  const [sp, setSp] = useSearchParams();
   const q = sp?.get('q') || ''; const status = sp?.get('status') || ''; const tipe = sp?.get('tipe') || '';
   const page = Number(sp?.get('page') || '1') || 1;
   const [pending, setPending] = React.useState<number | null>(null);
-  const [qInput, setQInput] = React.useState(q);
-  React.useEffect(() => { setQInput(q); }, [q]);
+  const [statusInput, setStatusInput] = React.useState(status);
+  const [tipeInput, setTipeInput] = React.useState(tipe);
+  React.useEffect(() => { setStatusInput(status); }, [status]);
+  React.useEffect(() => { setTipeInput(tipe); }, [tipe]);
+  const search = useDebouncedSearch(q, (value) => {
+    const next = new URLSearchParams(sp?.toString() || '');
+    next.set('tab', 'log');
+    if (value) next.set('q', value); else next.delete('q');
+    next.delete('page');
+    setSp(next);
+  });
+  const qInput = search.input;
+  const applyFilters = () => {
+    search.cancel();
+    const next = new URLSearchParams(sp?.toString() || '');
+    next.set('tab', 'log');
+    if (qInput.trim()) next.set('q', qInput.trim()); else next.delete('q');
+    if (statusInput) next.set('status', statusInput); else next.delete('status');
+    if (tipeInput) next.set('tipe', tipeInput); else next.delete('tipe');
+    next.delete('page');
+    setSp(next);
+  };
 
   const qs = new URLSearchParams();
   if (q) qs.set('q', q); if (status) qs.set('status', status); if (tipe) qs.set('tipe', tipe);
@@ -61,19 +82,19 @@ function Inner() {
         <p className="text-sm text-muted-foreground">{d ? `${total} log${adaFilter ? ' sesuai filter' : ''}` : 'Memuat…'}</p>
       </div>
       {err ? <p className="text-sm text-destructive">{err}</p> : null}
-      <form method="get" action="/wa" className="flex flex-wrap items-end gap-2">
+      <form method="get" action="/wa" onSubmit={(e) => { e.preventDefault(); applyFilters(); }} className="flex flex-wrap items-end gap-2">
         <input type="hidden" name="tab" value="log" />
-        <div className="min-w-[200px] flex-1 space-y-1"><Label htmlFor="walog-q">Cari</Label><Input id="walog-q" name="q" value={qInput} onChange={(e: any) => setQInput(e.target.value)} placeholder="Nama pelanggan / nomor WA" /></div>
+        <div className="min-w-[200px] flex-1 space-y-1"><Label htmlFor="walog-q">Cari</Label><Input id="walog-q" name="q" value={qInput} onChange={(e: any) => search.onChange(e.target.value)} placeholder="Nama pelanggan / nomor WA" /></div>
         <div className="w-[160px] space-y-1"><Label htmlFor="walog-status">Status</Label>
-          <select id="walog-status" name="status" defaultValue={status} className={selectCls}>
+          <select id="walog-status" name="status" value={statusInput} onChange={(e) => setStatusInput(e.target.value)} className={selectCls}>
             <option value="">Semua status</option><option value="terkirim">Terkirim</option><option value="gagal">Gagal</option>
           </select></div>
         <div className="w-[160px] space-y-1"><Label htmlFor="walog-tipe">Tipe</Label>
-          <select id="walog-tipe" name="tipe" defaultValue={tipe} className={selectCls}>
+          <select id="walog-tipe" name="tipe" value={tipeInput} onChange={(e) => setTipeInput(e.target.value)} className={selectCls}>
             {TIPE_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
           </select></div>
         <Button type="submit" size="sm">Terapkan</Button>
-        {adaFilter ? <a className="text-sm underline" href="/wa?tab=log">Reset</a> : null}
+        {adaFilter ? <a className="text-sm underline" onClick={search.cancel} href="/wa?tab=log">Reset</a> : null}
       </form>
       <Card>
         <CardHeader><CardTitle>Log WA</CardTitle></CardHeader>

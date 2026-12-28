@@ -1,6 +1,7 @@
 import { apiFetch } from '@/lib/client/api';
 import { apiSend, useApiMutation, useApiQuery } from '@/lib/client/query';
 import { useForm, useStore } from '@tanstack/react-form';
+import { useDebouncer } from '@tanstack/react-pacer';
 import { FieldError, angkaRentang, wajib } from '@/lib/client/form';
 import { useSearchParams } from '@/lib/router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -84,11 +85,24 @@ export default function Page() {
   const setF = (k: string, v: string) => voucherForm.setFieldValue(k as any, k === 'prefix' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : v);
   const tulisUrl = (patch: Record<string, string>) => { const q2 = new URLSearchParams(sp?.toString() || ''); for (const [k, v] of Object.entries(patch)) { if (v && !(k === 'page' && v === '1')) q2.set(k, v); else q2.delete(k); } setSp(q2); };
   const setPage = (n: number) => { setPageState(n); tulisUrl({ page: String(n) }); };
-  const setFilter = (k: string, v: string) => { setFilters((s: any) => ({ ...s, [k]: v })); setPageState(1); if (k !== 'q') tulisUrl({ [k]: v, page: '1' }); };
-
-  // Debounce pencarian voucher 350ms seperti sebelumnya.
-  const [qDebounced, setQDebounced] = React.useState('');
-  React.useEffect(() => { const t = setTimeout(() => { setQDebounced(filters.q.trim()); tulisUrl({ q: filters.q.trim(), page: '1' }); }, filters.q ? 350 : 0); return () => clearTimeout(t); }, [filters.q]);
+  // Debounce pencarian voucher 350ms dengan TanStack Pacer: API baru
+  // ditembak setelah berhenti mengetik, bukan tiap huruf.
+  const [qDebounced, setQDebounced] = React.useState(() => filters.q.trim());
+  const qDebouncer = useDebouncer((value: string) => {
+    setQDebounced(value);
+    setPageState(1);
+    tulisUrl({ q: value, page: '1' });
+  }, { wait: 350 });
+  const setFilter = (k: string, v: string) => {
+    setFilters((s: any) => ({ ...s, [k]: v }));
+    if (k === 'q') {
+      qDebouncer.maybeExecute(v.trim());
+      if (!v.trim()) qDebouncer.flush();
+    } else {
+      setPageState(1);
+      tulisUrl({ [k]: v, page: '1' });
+    }
+  };
   const qs = new URLSearchParams();
   if (qDebounced) qs.set('q', qDebounced);
   if (filters.status) qs.set('status', filters.status);
