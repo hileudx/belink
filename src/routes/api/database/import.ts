@@ -53,7 +53,11 @@ async function POST(req: Request) {
     if (/bukan|rusak|tidak ada|tidak cocok|tidak punya|dipulihkan|sedang/.test(msg)) return fail(msg, 400);
     return serverError('[database/import]', e, 'Impor database gagal.');
   } finally {
-    try { fs.rmSync(tmp, { force: true }); } catch { /* abaikan */ }
+    // Validasi membuka file tmp dan libsql meninggalkan -wal/-shm di
+    // sampingnya; bersihkan semua agar tidak menumpuk di folder data.
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      try { fs.rmSync(tmp + suffix, { force: true }); } catch { /* abaikan */ }
+    }
   }
 }
 
