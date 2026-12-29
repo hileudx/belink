@@ -506,7 +506,7 @@ async function initDb() {
       id SERIAL PRIMARY KEY, router_id INTEGER, package_id INTEGER, batch_id TEXT DEFAULT '',
       username TEXT NOT NULL, password TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'voucher',
       profile TEXT NOT NULL DEFAULT 'default', nama_paket TEXT DEFAULT '', harga REAL NOT NULL DEFAULT 0,
-      durasi TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'aktif', created_by INTEGER, created_at TEXT DEFAULT ''
+      durasi TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'aktif', first_login_at TEXT, expires_at TEXT, created_by INTEGER, created_at TEXT DEFAULT ''
     )`, [], true).catch((e: any) => warnInit('tabel hotspot_vouchers dibuat', e, 'Fitur voucher hotspot akan error sampai tabel ini ada.'));
     await queryExec('CREATE UNIQUE INDEX IF NOT EXISTS uq_hotspot_router_username ON hotspot_vouchers(router_id, username)', [], true).catch((e: any) => warnUniqueIndex('uq_hotspot_router_username', e, 'jaminan username voucher unik per router', 'SELECT router_id, username, COUNT(*) AS c FROM hotspot_vouchers GROUP BY router_id, username HAVING COUNT(*) > 1;'));
     // Outbox sinkronisasi DB<->MikroTik, lease cron/WA, idempotency batch
@@ -527,6 +527,8 @@ async function initDb() {
     )`, [], true).catch((e: any) => warnInit('tabel hotspot_batches dibuat', e, 'Idempotency generate voucher akan error sampai tabel ini ada.'));
     await queryExec('CREATE INDEX IF NOT EXISTS idx_sync_jobs_due ON sync_jobs(status, next_attempt_at)', [], true).catch((e: any) => warnInit('index idx_sync_jobs_due dibuat', e, 'Query outbox sinkronisasi bisa lambat, fungsi tetap jalan.'));
     await queryExec("ALTER TABLE hotspot_vouchers ADD COLUMN IF NOT EXISTS sync_status TEXT NOT NULL DEFAULT 'synced'", [], true).catch((e: any) => warnInit('kolom hotspot_vouchers.sync_status ditambahkan', e, 'Status sinkronisasi voucher bisa gagal sampai kolom ini ada.'));
+    await queryExec('ALTER TABLE hotspot_vouchers ADD COLUMN IF NOT EXISTS first_login_at TEXT', [], true).catch((e: any) => warnInit('kolom hotspot_vouchers.first_login_at ditambahkan', e, 'Masa berlaku kalender voucher bisa gagal sampai kolom ini ada.'));
+    await queryExec('ALTER TABLE hotspot_vouchers ADD COLUMN IF NOT EXISTS expires_at TEXT', [], true).catch((e: any) => warnInit('kolom hotspot_vouchers.expires_at ditambahkan', e, 'Masa berlaku kalender voucher bisa gagal sampai kolom ini ada.'));
     await queryExec('ALTER TABLE wa_queue ADD COLUMN IF NOT EXISTS invoice_id INTEGER', [], true).catch((e: any) => warnInit('kolom wa_queue.invoice_id ditambahkan', e, 'Validasi ulang antrean WA per tagihan bisa gagal sampai kolom ini ada.'));
     await queryExec('ALTER TABLE wa_queue ADD COLUMN IF NOT EXISTS dedup_key TEXT', [], true).catch((e: any) => warnInit('kolom wa_queue.dedup_key ditambahkan', e, 'Dedupe antrean WA bisa gagal sampai kolom ini ada.'));
     await queryExec('CREATE UNIQUE INDEX IF NOT EXISTS uq_wa_queue_dedup ON wa_queue(dedup_key)', [], true).catch((e: any) => {
@@ -633,7 +635,7 @@ async function initDb() {
       username TEXT NOT NULL, password TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'voucher',
       profile TEXT NOT NULL DEFAULT 'default', nama_paket TEXT DEFAULT '', harga REAL NOT NULL DEFAULT 0,
       durasi TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'aktif' CHECK(status IN ('aktif','nonaktif')),
-      sync_status TEXT NOT NULL DEFAULT 'synced',
+      sync_status TEXT NOT NULL DEFAULT 'synced', first_login_at TEXT, expires_at TEXT,
       created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT DEFAULT (datetime('now','localtime'))
     )`,
     `CREATE INDEX IF NOT EXISTS idx_customers_status ON customers(status)`,
@@ -675,6 +677,8 @@ async function initDb() {
   await addColumn("ALTER TABLE packages ADD COLUMN tipe TEXT NOT NULL DEFAULT 'pppoe'", 'kolom packages.tipe ditambahkan');
   await addColumn("ALTER TABLE packages ADD COLUMN durasi TEXT NOT NULL DEFAULT ''", 'kolom packages.durasi ditambahkan');
   await addColumn("ALTER TABLE hotspot_vouchers ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'synced'", 'kolom hotspot_vouchers.sync_status ditambahkan');
+  await addColumn('ALTER TABLE hotspot_vouchers ADD COLUMN first_login_at TEXT', 'kolom hotspot_vouchers.first_login_at ditambahkan');
+  await addColumn('ALTER TABLE hotspot_vouchers ADD COLUMN expires_at TEXT', 'kolom hotspot_vouchers.expires_at ditambahkan');
   await addColumn('ALTER TABLE wa_queue ADD COLUMN invoice_id INTEGER', 'kolom wa_queue.invoice_id ditambahkan');
   await addColumn('ALTER TABLE wa_queue ADD COLUMN dedup_key TEXT', 'kolom wa_queue.dedup_key ditambahkan');
   // Index unik kritis di luar loop stmts dan toleran-gagal (pola

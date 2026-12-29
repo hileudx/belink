@@ -266,6 +266,9 @@ export async function applyHotspotCreate(voucherId: number): Promise<SyncResult>
           await queryExec("UPDATE hotspot_vouchers SET sync_status='gagal' WHERE id=?", [voucherId]);
           return { ok: false, message: `Username ${voucher.username} sudah dipakai user lain di MikroTik.` };
         }
+        if (String(existing['limit-uptime'] || '') && String(existing['limit-uptime']) !== '0s') {
+          await client.talk(['/ip/hotspot/user/set', `=.id=${existing['.id']}`, '=limit-uptime=0s']);
+        }
       } else {
         const params: Record<string, string> = {
           name: String(voucher.username),
@@ -273,8 +276,9 @@ export async function applyHotspotCreate(voucherId: number): Promise<SyncResult>
           profile: String(voucher.profile || 'default'),
           comment: `${voucher.nama_paket || ''} | Rp ${Number(voucher.harga || 0)} | ${voucher.batch_id || ''}`,
         };
+        // Masa berlaku kalender ditegakkan cron voucher_expire;
+        // limit-uptime MikroTik sengaja tidak dipasang.
         const keys = ['name', 'password', 'profile', 'comment'];
-        if (String(voucher.durasi || '').trim()) { params['limit-uptime'] = String(voucher.durasi).trim(); keys.push('limit-uptime'); }
         const out = await client.comm('/ip/hotspot/user/add', params, keys);
         const err = rosTrap(out);
         if (err) return { ok: false, message: err };

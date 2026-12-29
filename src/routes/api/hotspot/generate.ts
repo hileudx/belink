@@ -68,7 +68,7 @@ async function POST(req: Request) {
         password: mode === 'voucher' ? username : randomCode(panjang),
         profile,
         comment,
-        limitUptime: String(pkg.durasi || '').trim().toLowerCase(),
+        durasi: String(pkg.durasi || '').trim().toLowerCase(),
       });
     }
     if (!fresh.length) break;
@@ -116,7 +116,7 @@ async function POST(req: Request) {
       `INSERT INTO hotspot_vouchers (router_id, package_id, batch_id, username, password, mode, profile, nama_paket, harga, durasi, status, sync_status, created_by, created_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,'nonaktif','pending',?,?) ON CONFLICT DO NOTHING`,
       [routerId, packageId, batchId, v.username, v.password, mode, v.profile,
-        String(pkg.nama_paket || ''), Number(pkg.harga || 0), v.limitUptime, (u as any).id, createdAt]);
+        String(pkg.nama_paket || ''), Number(pkg.harga || 0), v.durasi, (u as any).id, createdAt]);
     if (res.changes > 0 && res.lastInsertId) pending.push({ id: res.lastInsertId, user: v });
     else gagal.push({ username: v.username, message: 'Username sudah tercatat di aplikasi untuk router ini.' });
   }
