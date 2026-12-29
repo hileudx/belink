@@ -31,10 +31,6 @@ function Inner() {
   const q = sp?.get('q') || ''; const status = sp?.get('status') || ''; const tipe = sp?.get('tipe') || '';
   const page = Number(sp?.get('page') || '1') || 1;
   const [pending, setPending] = React.useState<number | null>(null);
-  const [statusInput, setStatusInput] = React.useState(status);
-  const [tipeInput, setTipeInput] = React.useState(tipe);
-  React.useEffect(() => { setStatusInput(status); }, [status]);
-  React.useEffect(() => { setTipeInput(tipe); }, [tipe]);
   const search = useDebouncedSearch(q, (value) => {
     const next = new URLSearchParams(sp?.toString() || '');
     next.set('tab', 'log');
@@ -43,13 +39,17 @@ function Inner() {
     setSp(next);
   });
   const qInput = search.input;
-  const applyFilters = () => {
+  // Pencarian & filter otomatis: ketikan debounce 350ms, ganti
+  // status/tipe langsung diterapkan (membawa ketikan belum ter-flush).
+  const applyFilters = (patch: { status?: string; tipe?: string } = {}) => {
     search.cancel();
+    const statusBaru = patch.status ?? status;
+    const tipeBaru = patch.tipe ?? tipe;
     const next = new URLSearchParams(sp?.toString() || '');
     next.set('tab', 'log');
     if (qInput.trim()) next.set('q', qInput.trim()); else next.delete('q');
-    if (statusInput) next.set('status', statusInput); else next.delete('status');
-    if (tipeInput) next.set('tipe', tipeInput); else next.delete('tipe');
+    if (statusBaru) next.set('status', statusBaru); else next.delete('status');
+    if (tipeBaru) next.set('tipe', tipeBaru); else next.delete('tipe');
     next.delete('page');
     setSp(next);
   };
@@ -86,14 +86,13 @@ function Inner() {
         <input type="hidden" name="tab" value="log" />
         <div className="min-w-[200px] flex-1 space-y-1"><Label htmlFor="walog-q">Cari</Label><Input id="walog-q" name="q" value={qInput} onChange={(e: any) => search.onChange(e.target.value)} placeholder="Nama pelanggan / nomor WA" /></div>
         <div className="w-[160px] space-y-1"><Label htmlFor="walog-status">Status</Label>
-          <select id="walog-status" name="status" value={statusInput} onChange={(e) => setStatusInput(e.target.value)} className={selectCls}>
+          <select id="walog-status" name="status" value={status} onChange={(e) => applyFilters({ status: e.target.value })} className={selectCls}>
             <option value="">Semua status</option><option value="terkirim">Terkirim</option><option value="gagal">Gagal</option>
           </select></div>
         <div className="w-[160px] space-y-1"><Label htmlFor="walog-tipe">Tipe</Label>
-          <select id="walog-tipe" name="tipe" value={tipeInput} onChange={(e) => setTipeInput(e.target.value)} className={selectCls}>
+          <select id="walog-tipe" name="tipe" value={tipe} onChange={(e) => applyFilters({ tipe: e.target.value })} className={selectCls}>
             {TIPE_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
           </select></div>
-        <Button type="submit" size="sm">Terapkan</Button>
         {adaFilter ? <a className="text-sm underline" onClick={search.cancel} href="/wa?tab=log">Reset</a> : null}
       </form>
       <Card>

@@ -29,7 +29,6 @@ function Inner(){
   const canAdmin = perms.includes('invoices.pay'); const canWa = perms.includes('wa.send')||isSuper; const canView = perms.includes('invoices.view')||isSuper;
   const [selected,setSelected]=React.useState<any[]>([]); const [bulkBusy,setBulkBusy]=React.useState(false); const [confirmBulk,setConfirmBulk]=React.useState(false); const [bulkResult,setBulkResult]=React.useState<any>(null);
   const [density,setDensity]=useTableDensity();
-  const [periodeInput,setPeriodeInput]=React.useState(periode);
   const search = useDebouncedSearch(q, (value) => {
     const next = new URLSearchParams(sp?.toString() || '');
     if (value) next.set('q', value); else next.delete('q');
@@ -37,16 +36,17 @@ function Inner(){
     setSp(next);
   });
   const qInput = search.input;
-  const applyFilters = () => {
+  // Pencarian & periode otomatis: ketikan debounce 350ms, ganti periode
+  // langsung diterapkan (sekalian membawa ketikan yang belum ter-flush).
+  const applyFilters = (periodeBaru: string = periode) => {
     search.cancel();
     const next = new URLSearchParams(sp?.toString() || '');
     if (qInput.trim()) next.set('q', qInput.trim()); else next.delete('q');
-    if (periodeInput) next.set('periode', periodeInput); else next.delete('periode');
+    if (periodeBaru) next.set('periode', periodeBaru); else next.delete('periode');
     next.delete('page');
     setSp(next);
   };
   const key=filter+'|'+page+'|'+q+'|'+periode;
-  React.useEffect(()=>{ setPeriodeInput(periode); },[periode]);
   React.useEffect(()=>{ setSelected([]); setConfirmBulk(false); },[key]);
   const qs=new URLSearchParams(); qs.set('page',String(page)); if(filter)qs.set('filter',filter); if(q)qs.set('q',q); if(periode)qs.set('periode',periode); if(sort){qs.set('sort',sort);qs.set('dir',dir);}
   const { data: d, error: qErr } = useApiQuery(['invoices',filter,page,q,periode,sort,dir], '/api/invoices/data?'+qs.toString());
@@ -108,8 +108,7 @@ function Inner(){
   <form method="get" action="/invoices" onSubmit={(e)=>{e.preventDefault();applyFilters();}} className="flex flex-wrap items-end gap-2">
    {filter?<input type="hidden" name="filter" value={filter}/>:null}
    <div className="min-w-[200px] flex-1 space-y-1"><Label htmlFor="inv-q">Cari</Label><Input id="inv-q" name="q" value={qInput} onChange={(e:any)=>search.onChange(e.target.value)} placeholder="Nama / nomor tagihan / no. WA"/></div>
-   <div className="space-y-1 w-[170px]"><Label htmlFor="inv-periode">Periode</Label><select id="inv-periode" name="periode" value={periodeInput} onChange={(e:any)=>setPeriodeInput(e.target.value)} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Semua periode</option>{periodes.map((pp:any)=><option key={pp} value={pp}>{pp}</option>)}</select></div>
-   <Button type="submit" size="sm">Terapkan</Button>
+   <div className="space-y-1 w-[170px]"><Label htmlFor="inv-periode">Periode</Label><select id="inv-periode" name="periode" value={periode} onChange={(e:any)=>applyFilters(e.target.value)} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Semua periode</option>{periodes.map((pp:any)=><option key={pp} value={pp}>{pp}</option>)}</select></div>
    {canView?<Button type="button" size="sm" variant="outline" asChild title="Unduh CSV semua tagihan sesuai filter/kategori/pencarian aktif"><a href={exportHref} download><Download className="h-4 w-4"/>Ekspor CSV</a></Button>:null}
    {(q||periode)?<a className="text-sm underline" onClick={search.cancel} href={filter?`/invoices?filter=${filter}`:'/invoices'}>Reset</a>:null}
   </form>
