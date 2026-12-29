@@ -329,7 +329,7 @@ function decryptGCM(key: Buffer, iv: Buffer, tag: Buffer, enc: Buffer): string |
 // Re-enkripsi tulis-balik berjalan di latar belakang karena decryptRouter
 // sinkron (dipanggil routerOS()). Update kondisional pada ciphertext lama
 // agar tidak menimpa perubahan password yang terjadi bersamaan.
-const reencryptInFlight = new Set<string>();
+const reencryptInFlight: Set<string> = (globalThis as typeof globalThis & { __belinkReencryptInFlight?: Set<string> }).__belinkReencryptInFlight ||= new Set<string>();
 function scheduleReencrypt(routerId: any, oldCiphertext: string, plaintext: string) {
   const id = Number(routerId);
   if (!id || reencryptInFlight.has(oldCiphertext)) return;

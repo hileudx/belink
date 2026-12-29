@@ -188,16 +188,17 @@ export async function queueInvoiceWhatsApp(invoice:any): Promise<{status:'antre'
   }catch(e:any){ return {status:'gagal',alasan:e?.message||'gagal menulis antrean',phone}; }
 }
 
-let queueBusy = false;
+// globalThis: modul ini ter-bundle dalam beberapa salinan (plugin + SSR).
+const waRt = (globalThis as typeof globalThis & { __belinkWaRuntime?: { queueBusy: boolean } }).__belinkWaRuntime ||= { queueBusy: false };
 export async function processWaQueue(force = false) {
-  if (queueBusy) return { success:false,message:'Proses antrean WA sedang berjalan.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
-  queueBusy = true;
-  // Lease DB menggantikan ketergantungan pada queueBusy in-memory saja:
+  if (waRt.queueBusy) return { success:false,message:'Proses antrean WA sedang berjalan.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
+  waRt.queueBusy = true;
+  // Lease DB menggantikan ketergantungan pada waRt.queueBusy in-memory saja:
   // instance lain tidak memproses antrean yang sama bersamaan (T8). Klaim
   // per baris (pending -> sending kondisional) tetap jadi pagar kedua.
   const leaseToken = await acquireLease('wa_queue', 30 * 60 * 1000).catch(() => null);
   if (!leaseToken) {
-    queueBusy = false;
+    waRt.queueBusy = false;
     return { success:false,message:'Proses antrean WA sedang berjalan di instance lain.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
   }
   try {
@@ -285,6 +286,6 @@ export async function processWaQueue(force = false) {
     return { success:true,message:`WA: ${sent} terkirim, ${failed} gagal permanen, ${cancelled} dibatalkan.`,sent,failed,processed,cancelled };
   } finally {
     await releaseLease('wa_queue', leaseToken);
-    queueBusy=false;
+    waRt.queueBusy=false;
   }
 }
