@@ -89,8 +89,8 @@ export default function CustomerEditForm({ row, routers, packages }: any) {
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="shrink-0">
-          <Pencil className="mr-1.5 h-3.5 w-3.5" />Edit
+        <Button type="button" variant="outline" size="sm" className="w-full min-w-0 px-2 text-[13px] md:w-auto md:px-4 md:text-sm">
+          <Pencil className="h-3.5 w-3.5 shrink-0" />Edit
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">

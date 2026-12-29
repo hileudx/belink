@@ -39,7 +39,7 @@ export default function CustomerInvoiceButton({ row }: any) {
 
   return (
     <Dialog open={open} onOpenChange={(o: boolean) => { if (!busy) setOpen(o); }}>
-      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" size="sm" className="w-full min-w-0 px-2 text-[13px] md:w-auto md:px-4 md:text-sm" onClick={() => setOpen(true)}>
         <ReceiptText className="mr-1.5 h-3.5 w-3.5" />Buat Tagihan
       </Button>
       <DialogContent>
