@@ -32,6 +32,16 @@ function durasiLabel(v: any) {
   return parts.length ? parts.join(' ') : s;
 }
 
+function masaBerlakuLabel(v: any) {
+  if (!String(v.durasi || '').trim()) return 'Tanpa batas';
+  if (v.expires_at) {
+    return Date.parse(String(v.expires_at).replace(' ', 'T') + '+07:00') <= Date.now()
+      ? 'Kedaluwarsa, menunggu hapus'
+      : `Berlaku s.d. ${formatTanggalWaktu(v.expires_at)}`;
+  }
+  return 'Belum dipakai';
+}
+
 function VoucherCard({ v, appName }: any) {
   const single = String(v.username) === String(v.password);
   return (
@@ -41,7 +51,7 @@ function VoucherCard({ v, appName }: any) {
         <Badge>{rupiah(v.harga)}</Badge>
       </div>
       <div className="mt-0.5 text-xs text-muted-foreground">
-        {[durasiLabel(v.durasi) ? `Masa aktif ${durasiLabel(v.durasi)}` : '', v.profile ? `Profile ${v.profile}` : '', v.router_name || ''].filter(Boolean).join(' • ')}
+        {[durasiLabel(v.durasi) ? `Masa berlaku ${durasiLabel(v.durasi)} sejak login pertama` : '', v.profile ? `Profile ${v.profile}` : '', v.router_name || ''].filter(Boolean).join(' • ')}
       </div>
       {single ? (
         <div className="mt-2">
@@ -209,7 +219,7 @@ export default function Page() {
               <div className="space-y-1.5"><Label htmlFor="v-paket">Paket Hotspot</Label>
                 <voucherForm.Field name="package_id" validators={{ onSubmit: wajib('Paket Hotspot') }}>{(field) => (<><Select value={field.state.value} onValueChange={v => field.handleChange(v)} disabled={!packages.length}><SelectTrigger id="v-paket"><SelectValue placeholder="Pilih paket" /></SelectTrigger>
                   <SelectContent>{packages.map((p: any) => <SelectItem key={p.id} value={String(p.id)}>{p.nama_paket} — {rupiah(p.harga)}{p.durasi ? ` • ${durasiLabel(p.durasi)}` : ''}</SelectItem>)}</SelectContent></Select>
-                {pickedPackage ? <p className="text-xs text-muted-foreground">Profile hotspot: {pickedPackage.profile_mikrotik || 'default'}{pickedPackage.durasi ? ` • limit-uptime ${pickedPackage.durasi}` : ' • mengikuti profile'}</p> : null}<FieldError field={field} /></>)}</voucherForm.Field>
+                {pickedPackage ? <p className="text-xs text-muted-foreground">Profile hotspot: {pickedPackage.profile_mikrotik || 'default'}{pickedPackage.durasi ? ` • masa berlaku ${durasiLabel(pickedPackage.durasi)} sejak login pertama` : ' • tanpa batas masa berlaku'}</p> : null}<FieldError field={field} /></>)}</voucherForm.Field>
               </div>
               <voucherForm.Field name="jumlah" validators={{ onChange: angkaRentang('Jumlah Voucher', 1, 200), onSubmit: angkaRentang('Jumlah Voucher', 1, 200) }}>{(field) => (<div className="space-y-1.5"><Label htmlFor="v-jumlah">Jumlah Voucher</Label><Input id="v-jumlah" type="number" min="1" max="200" value={field.state.value} onBlur={field.handleBlur} onChange={e => field.handleChange(e.target.value)} aria-invalid={field.state.meta.errors.length > 0} /><FieldError field={field} /></div>)}</voucherForm.Field>
               <div className="space-y-1.5"><Label htmlFor="v-mode">Mode Kode</Label>
@@ -281,7 +291,7 @@ export default function Page() {
             </div>
           </div>
           {!d && !err ? <p className="text-sm text-muted-foreground">Memuat…</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada voucher{filters.q || filters.status || filters.router_id ? ' yang cocok dengan filter.' : '. Generate voucher baru di atas.'}</p> : (
-<><MobileCards>{rows.map((r:any)=>(<MobileCard key={r.id} title={<span className="font-mono text-[15px] break-all">{r.username}</span>} subtitle={(r.nama_paket||'-')+' • '+rupiah(r.harga)+(r.durasi?` • ${durasiLabel(r.durasi)}`:'')} badge={<>{r.status==='aktif'?<Badge>Aktif</Badge>:<Badge variant="secondary">Nonaktif</Badge>}{r.sync_status&&r.sync_status!=='synced'?<Badge variant="destructive">{r.sync_status==='pending_delete'?'Menunggu hapus':r.sync_status==='pending'?'Sinkron pending':'Sinkron gagal'}</Badge>:null}</>} actions={<><Button variant="outline" title="Cetak ulang" aria-label={`Cetak ulang voucher ${r.username}`} onClick={()=>printNow([r])}><Printer className="h-4 w-4"/>Cetak</Button><Button variant="outline" title="Salin" aria-label={`Salin voucher ${r.username}`} onClick={()=>copyText(`${r.username}/${r.password}`,'Voucher disalin.')}><Copy className="h-4 w-4"/>Salin</Button>{canGenerate?<><Button variant="outline" title={r.status==='aktif'?'Nonaktifkan':'Aktifkan'} aria-label={`${r.status==='aktif'?'Nonaktifkan':'Aktifkan'} voucher ${r.username}`} disabled={busyId===r.id} onClick={()=>toggle(r)}>{busyId===r.id?<Loader2 className="h-4 w-4 animate-spin"/>:<Power className="h-4 w-4"/>}{r.status==='aktif'?'Nonaktifkan':'Aktifkan'}</Button><AlertDialog><AlertDialogTrigger asChild><Button variant="outline" title="Hapus" aria-label={`Hapus voucher ${r.username}`} disabled={busyId===r.id}><Trash2 className="h-4 w-4 text-destructive"/>Hapus</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus voucher?</AlertDialogTitle><AlertDialogDescription>Voucher <span className="font-mono">{r.username}</span> akan dihapus dari aplikasi dan MikroTik.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>remove(r)}>Hapus</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></>:null}</>}><MobileMeta items={[['Router',r.router_name||'-'],['IP Router',r.router_ip||'-'],['Dibuat',formatTanggalWaktu(r.created_at)],['Password',String(r.username)===String(r.password)?'user = password':r.password]]}/></MobileCard>))}</MobileCards>
+<><MobileCards>{rows.map((r:any)=>(<MobileCard key={r.id} title={<span className="font-mono text-[15px] break-all">{r.username}</span>} subtitle={(r.nama_paket||'-')+' • '+rupiah(r.harga)+(r.durasi?` • ${durasiLabel(r.durasi)}`:'')} badge={<>{r.status==='aktif'?<Badge>Aktif</Badge>:<Badge variant="secondary">Nonaktif</Badge>}{r.sync_status&&r.sync_status!=='synced'?<Badge variant="destructive">{r.sync_status==='pending_delete'?'Menunggu hapus':r.sync_status==='pending'?'Sinkron pending':'Sinkron gagal'}</Badge>:null}</>} actions={<><Button variant="outline" title="Cetak ulang" aria-label={`Cetak ulang voucher ${r.username}`} onClick={()=>printNow([r])}><Printer className="h-4 w-4"/>Cetak</Button><Button variant="outline" title="Salin" aria-label={`Salin voucher ${r.username}`} onClick={()=>copyText(`${r.username}/${r.password}`,'Voucher disalin.')}><Copy className="h-4 w-4"/>Salin</Button>{canGenerate?<><Button variant="outline" title={r.status==='aktif'?'Nonaktifkan':'Aktifkan'} aria-label={`${r.status==='aktif'?'Nonaktifkan':'Aktifkan'} voucher ${r.username}`} disabled={busyId===r.id} onClick={()=>toggle(r)}>{busyId===r.id?<Loader2 className="h-4 w-4 animate-spin"/>:<Power className="h-4 w-4"/>}{r.status==='aktif'?'Nonaktifkan':'Aktifkan'}</Button><AlertDialog><AlertDialogTrigger asChild><Button variant="outline" title="Hapus" aria-label={`Hapus voucher ${r.username}`} disabled={busyId===r.id}><Trash2 className="h-4 w-4 text-destructive"/>Hapus</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus voucher?</AlertDialogTitle><AlertDialogDescription>Voucher <span className="font-mono">{r.username}</span> akan dihapus dari aplikasi dan MikroTik.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>remove(r)}>Hapus</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></>:null}</>}><MobileMeta items={[['Router',r.router_name||'-'],['IP Router',r.router_ip||'-'],['Dibuat',formatTanggalWaktu(r.created_at)],['Masa berlaku',masaBerlakuLabel(r)],['Password',String(r.username)===String(r.password)?'user = password':r.password]]}/></MobileCard>))}</MobileCards>
             <div className="hidden overflow-x-auto md:block">
               <Table>
                 <TableHeader><TableRow><TableHead>Voucher</TableHead><TableHead>Paket</TableHead><TableHead>Router</TableHead><TableHead>Dibuat</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow></TableHeader>
@@ -298,7 +308,7 @@ export default function Page() {
                       </TableCell>
                       <TableCell>{r.router_name || '-'}<div className="font-mono text-xs text-muted-foreground">{r.router_ip || ''}</div></TableCell>
                       <TableCell className="whitespace-nowrap text-xs">{formatTanggalWaktu(r.created_at)}</TableCell>
-                      <TableCell><div className="flex flex-wrap gap-1">{r.status === 'aktif' ? <Badge>Aktif</Badge> : <Badge variant="secondary">Nonaktif</Badge>}{r.sync_status && r.sync_status !== 'synced' ? <Badge variant="destructive">{r.sync_status === 'pending_delete' ? 'Menunggu hapus' : r.sync_status === 'pending' ? 'Sinkron pending' : 'Sinkron gagal'}</Badge> : null}</div></TableCell>
+                      <TableCell><div className="flex flex-wrap gap-1">{r.status === 'aktif' ? <Badge>Aktif</Badge> : <Badge variant="secondary">Nonaktif</Badge>}{r.sync_status && r.sync_status !== 'synced' ? <Badge variant="destructive">{r.sync_status === 'pending_delete' ? 'Menunggu hapus' : r.sync_status === 'pending' ? 'Sinkron pending' : 'Sinkron gagal'}</Badge> : null}</div><div className="mt-1 text-xs text-muted-foreground">{masaBerlakuLabel(r)}</div></TableCell>
                       <TableCell>
                         <div className="flex items-center justify-end gap-1">
                           <Button size="icon-sm" variant="outline" title="Cetak ulang" aria-label={`Cetak ulang voucher ${r.username}`} onClick={() => printNow([r])}><Printer className="h-4 w-4" /></Button>

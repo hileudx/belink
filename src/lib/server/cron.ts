@@ -2,6 +2,7 @@ import { getSetting, queryAll, queryExec, saveSetting } from './db';
 import { processWaQueue } from './wa';
 import { nowJakarta, todayJakarta } from './time';
 import { routerOS, rosTrap } from './routeros';
+import { processVoucherExpiry } from './hotspot';
 import {
   acquireLease, releaseLease, leaseActive,
   applyPppoeEnsure, enqueueSyncJob, processSyncJobs, getSyncJobsSummary,
@@ -12,6 +13,7 @@ const defs = [
   { key:'sync_jobs', name:'Sinkronisasi MikroTik', desc:'Retry outbox sinkronisasi DB ke MikroTik (aktivasi/isolir/voucher yang gagal).', enabled:true, interval:5 },
   { key:'sync_koneksi', name:'Sinkron Koneksi', desc:'Sinkronkan status koneksi PPPoE dari MikroTik.', enabled:true, interval:5 },
   { key:'auto_isolir', name:'Auto Isolir', desc:'Isolir pelanggan menunggak melewati jatuh tempo.', enabled:false, interval:1440 },
+  { key:'voucher_expire', name:'Voucher Hotspot Kedaluwarsa', desc:'Catat login pertama voucher dan hapus yang masa berlaku kalendernya habis dari MikroTik.', enabled:true, interval:5 },
 ];
 const running = new Set<string>();
 const startedAt = nowJakarta();
@@ -132,6 +134,7 @@ export async function runCronJob(key: string) {
     else if (key === 'sync_jobs') out = await processSyncJobs();
     else if (key === 'sync_koneksi') out = await syncConnections();
     else if (key === 'auto_isolir') out = await autoIsolir();
+    else if (key === 'voucher_expire') out = await processVoucherExpiry();
     const message = String(out?.message || 'Job selesai.');
     await setLast(key,out?.success === false ? 'error':'ok',message);
     return out || {message};

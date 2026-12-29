@@ -26,7 +26,7 @@ export default function PackageForm({profiles, hotspotProfiles, onSuccess, onCan
  <form.Field name="mikrotik_profile">{(field:any)=>(
   <div className="space-y-1.5"><Label>{isHotspot?'Profile Hotspot (User Profile)':'Profile MikroTik (PPP)'}</Label>{profileList?.length?<Select value={field.state.value} onValueChange={v=>field.handleChange(v)}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{profileList.map((p:string)=><SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent></Select>:<Input value={field.state.value} onChange={e=>field.handleChange(e.target.value)} placeholder="default"/>}{isHotspot?<p className="text-xs text-muted-foreground">Profile user hotspot di MikroTik (/ip hotspot user profile).</p>:null}</div>
  )}</form.Field>
- {isHotspot?<div className="space-y-1.5"><TextField form={form} name="durasi" id="p-durasi" label="Durasi / Limit Uptime" placeholder="12h, 1d, 30d"/><p className="text-xs text-muted-foreground">Format MikroTik: w=minggu, d=hari, h=jam, m=menit. Kosongkan untuk mengikuti profile.</p></div>:null}
+ {isHotspot?<div className="space-y-1.5"><TextField form={form} name="durasi" id="p-durasi" label="Masa Berlaku (kalender)" placeholder="12h, 1d, 30d"/><p className="text-xs text-muted-foreground">Sejak login pertama. Format: w=minggu, d=hari, h=jam, m=menit. Kosongkan untuk tanpa batas.</p></div>:null}
  <form.Subscribe selector={(s:any)=>s.isSubmitting}>{(b:boolean)=>(<div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={b}>{b?<Loader2 className="animate-spin"/>:null}Tambah Paket</Button>{onCancel?<Button type="button" variant="outline" disabled={b} onClick={onCancel}>Batal</Button>:null}</div>)}</form.Subscribe>
  </form>);
 }
