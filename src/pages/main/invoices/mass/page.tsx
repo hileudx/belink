@@ -71,7 +71,7 @@ function Inner(){
   const belumSinkron=stale||loading||!!previewErr;
   return (<div className="stagger space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keuangan</p><h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Buat Tagihan</h1></div>
   {err?<p className="text-sm text-destructive">{err}</p>:!fields||!meta?<p className="text-sm text-muted-foreground">Memuat…</p>:(<>
-  <MassForm opts={meta.opts} tglDefault={meta.tglDefault} waOn={meta.waOn} fields={fields} setFields={setFields} preview={preview} loading={loading} stale={belumSinkron} previewErr={previewErr} onRetry={fetchPreview}/>
+  <MassForm opts={meta.opts} tglDefault={meta.tglDefault} waOn={meta.waOn} fields={fields} setFields={setFields} preview={preview} loading={loading} stale={belumSinkron}/>
   <Card><CardHeader><CardTitle>Belum Ada Tagihan — {preview?.periode||fields.periode}</CardTitle><CardDescription>{preview?`${preview.count} pelanggan • total ${rupiah(preview.total)} • scope: ${preview.scope}`:'Memuat pratinjau…'}</CardDescription></CardHeader><CardContent>
   {loading?<p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="h-4 w-4 animate-spin"/>Memperbarui pratinjau…</p>:null}
   {previewErr?<Alert variant="destructive" className="mb-3"><AlertTitle>Pratinjau gagal diperbarui</AlertTitle><AlertDescription><span>{previewErr} Data di bawah mungkin basi dan tombol buat tagihan dinonaktifkan sampai pratinjau sinkron lagi. </span><Button type="button" size="sm" variant="outline" className="ml-1" onClick={fetchPreview}>Coba lagi</Button></AlertDescription></Alert>

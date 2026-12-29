@@ -18,9 +18,9 @@ export default function WaTemplatesForm({ cfg }: any) {
   const req = (label: string) => ({ onChange: wajib(label), onSubmit: wajib(label) });
   return (<Card><CardHeader><CardTitle>Template Pesan</CardTitle></CardHeader><CardContent>
     <form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void form.handleSubmit(); }} className="space-y-4" noValidate>
-      <TextareaField form={form} name="wa_tpl_tagihan" id="tpl-tagihan" label="Template Tagihan" rows={4} validators={req('Template Tagihan')} hint="Dikirim ke pelanggan saat tagihan dibuat / dikirim manual." />
-      <TextareaField form={form} name="wa_tpl_kwitansi" id="tpl-kwitansi" label="Template Kwitansi" rows={4} validators={req('Template Kwitansi')} hint="Dikirim setelah tagihan lunas." />
-      <TextareaField form={form} name="wa_tpl_aktivasi" id="tpl-aktivasi" label="Template Aktivasi" rows={4} validators={req('Template Aktivasi')} hint="Dikirim saat pelanggan baru terdaftar." />
+      <TextareaField form={form} name="wa_tpl_tagihan" id="tpl-tagihan" label="Template Tagihan" rows={4} validators={req('Template Tagihan')} />
+      <TextareaField form={form} name="wa_tpl_kwitansi" id="tpl-kwitansi" label="Template Kwitansi" rows={4} validators={req('Template Kwitansi')} />
+      <TextareaField form={form} name="wa_tpl_aktivasi" id="tpl-aktivasi" label="Template Aktivasi" rows={4} validators={req('Template Aktivasi')} />
       <TextareaField form={form} name="wa_salam_list" id="tpl-salam" label="Sapaan Pembuka (per baris)" rows={4} />
       <Button type="submit" disabled={b}>{b ? <Loader2 className="animate-spin" /> : null}Simpan Template</Button>
     </form></CardContent></Card>);

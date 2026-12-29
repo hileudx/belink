@@ -9,12 +9,15 @@ import { cn } from "cn";
 import { Ellipsis, Receipt, Search } from "lucide-react";
 import ThemeToggleButton from "./theme-toggler";
 import UserDropdown from "./user-dropdown";
+import { canUser } from "./app-sidebar";
 
 export default function AppHeader({ user, appName, appLogo, loggingOut, onLogout }: any) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [isApplicationMenuOpen, setApplicationMenuOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const router = useRouter();
+  const canDashboard = !!user && canUser(user, 'dashboard');
+  const canSearch = !!user && canUser(user, 'customers.view');
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -33,6 +36,17 @@ export default function AppHeader({ user, appName, appLogo, loggingOut, onLogout
     router.push(q ? `/customers?q=${encodeURIComponent(q)}` : "/customers");
   }
 
+  const logoInner = (<>
+            {appLogo ? (
+              <img src={appLogo} alt={appName} className="h-8 w-auto max-w-[150px] object-contain max-md:rounded-[10px] max-md:bg-white/95 max-md:px-1.5 max-md:py-1 dark:rounded-[10px] dark:bg-white/95 dark:px-1.5 dark:py-1" />
+            ) : (
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground max-md:bg-white/20 max-md:text-white">
+                <Receipt className="h-4 w-4" />
+              </span>
+            )}
+            <span className="font-heading text-base font-semibold max-md:text-white">{appName}</span>
+  </>);
+
   return (
     <header className="sticky top-0 z-50 flex w-full shrink-0 max-md:relative max-md:z-0 bg-[linear-gradient(90deg,#e0f2fe,#f2f9fd_55%)] max-md:bg-[linear-gradient(160deg,#0284c7,#0369a1_55%,#075985)] dark:bg-[linear-gradient(90deg,#0c3a57,#071c2c_55%)] dark:max-md:bg-[linear-gradient(160deg,#0369a1,#075985_55%,#0c4a6e)] xl:border-b">
       <div className="flex grow flex-col items-center justify-between xl:flex-row xl:px-6">
@@ -46,16 +60,11 @@ export default function AppHeader({ user, appName, appLogo, loggingOut, onLogout
           />
           <span aria-hidden="true" className="size-9 md:hidden" />
 
-          <Link to="/dashboard" className="flex items-center gap-2 xl:hidden">
-            {appLogo ? (
-              <img src={appLogo} alt={appName} className="h-8 w-auto max-w-[150px] object-contain max-md:rounded-[10px] max-md:bg-white/95 max-md:px-1.5 max-md:py-1 dark:rounded-[10px] dark:bg-white/95 dark:px-1.5 dark:py-1" />
-            ) : (
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground max-md:bg-white/20 max-md:text-white">
-                <Receipt className="h-4 w-4" />
-              </span>
-            )}
-            <span className="font-heading text-base font-semibold max-md:text-white">{appName}</span>
-          </Link>
+          {canDashboard ? (
+            <Link to="/dashboard" className="flex items-center gap-2 xl:hidden">{logoInner}</Link>
+          ) : (
+            <span className="flex items-center gap-2 xl:hidden">{logoInner}</span>
+          )}
 
           <Button
             variant="ghost"
@@ -68,7 +77,7 @@ export default function AppHeader({ user, appName, appLogo, loggingOut, onLogout
           </Button>
           <span aria-hidden="true" className="size-9 md:hidden" />
 
-          <div className="hidden xl:block">
+          {canSearch ? <div className="hidden xl:block">
             <form onSubmit={onSearch}>
               <div className="relative xl:w-[430px]">
                 <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
@@ -87,7 +96,7 @@ export default function AppHeader({ user, appName, appLogo, loggingOut, onLogout
                 </span>
               </div>
             </form>
-          </div>
+          </div> : null}
         </div>
 
         {/* Right side content */}

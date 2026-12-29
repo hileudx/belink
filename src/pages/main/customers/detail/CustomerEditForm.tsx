@@ -96,7 +96,7 @@ export default function CustomerEditForm({ row, routers, packages }: any) {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Edit Pelanggan — {row.nama_pelanggan}</DialogTitle>
-          <DialogDescription>Ubah data pelanggan, koneksi, paket, dan foto rumah.</DialogDescription>
+          <DialogDescription className="sr-only">Ubah data pelanggan, koneksi, paket, dan foto rumah.</DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <TextField form={tform} name="name" id="ce-name" label="Nama" validators={{onChange:wajib('Nama')}}/>
@@ -132,7 +132,7 @@ export default function CustomerEditForm({ row, routers, packages }: any) {
             <DialogFooter>
               <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmIsolir(false)}>Batal</Button>
               <Button type="button" variant="destructive" disabled={busy} onClick={() => void save()}>
-                {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Ya, Isolir {row.nama_pelanggan}
+                {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Ya, Isolir
               </Button>
             </DialogFooter>
           </DialogContent>

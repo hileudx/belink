@@ -88,13 +88,7 @@ export default function AppSidebar({ user, appName, appLogo }: any) {
   const showContent = open || isHovered || isMobile;
   const groups = React.useMemo(() => buildGroups(user), [user]);
 
-  return (
-    <Sidebar side="left" collapsible="icon">
-      <SidebarHeader className="px-5 pt-5 pb-8">
-        <Link
-          to="/dashboard"
-          className={cn("flex items-center gap-2.5", !showContent ? "justify-center" : "justify-start")}
-        >
+  const logoInner = (<>
           {appLogo ? (
             <img src={appLogo} alt={appName} className={cn("object-contain dark:hidden", showContent ? "h-10 w-auto max-w-[170px]" : "h-8 w-8")} />
           ) : (
@@ -108,7 +102,15 @@ export default function AppSidebar({ user, appName, appLogo }: any) {
           {showContent && !appLogo ? (
             <span className="truncate font-heading text-lg font-semibold">{appName}</span>
           ) : null}
-        </Link>
+  </>);
+  return (
+    <Sidebar side="left" collapsible="icon">
+      <SidebarHeader className="px-5 pt-5 pb-8">
+        {canUser(user, 'dashboard') ? (
+          <Link to="/dashboard" className={cn("flex items-center gap-2.5", !showContent ? "justify-center" : "justify-start")}>{logoInner}</Link>
+        ) : (
+          <span className={cn("flex items-center gap-2.5", !showContent ? "justify-center" : "justify-start")}>{logoInner}</span>
+        )}
       </SidebarHeader>
 
       <SidebarContent className="px-3">
