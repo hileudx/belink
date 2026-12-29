@@ -5,6 +5,7 @@ import pg from 'pg';
 import bcrypt from 'bcryptjs';
 
 type Row = Record<string, any>;
+type SqlParams = Row[string][];
 
 let usePG = false;
 let pgPool: pg.Pool | null = null;
@@ -14,6 +15,40 @@ let inited = false;
 let initPromise: Promise<void> | null = null;
 let dbReplacing = false;
 let dbImportInFlight = false;
+// Gerbang impor: selama dbReplacing, query/transaksi baru ditolak dan
+// impor menunggu operasi yang sudah berjalan (termasuk transaksi cron /
+// pelunasan) selesai sebelum menyentuh file. Penting karena koneksi
+// transaksi libsql terpisah dari client utama: client.close() TIDAK
+// menutupnya, jadi transaksi yang masih jalan saat file diganti bisa
+// menulis WAL database lama di samping file baru -> database malformed.
+let dbInFlight = 0;
+const dbDrainWaiters: Array<() => void> = [];
+
+function acquireDbSlot(): () => void {
+  if (dbReplacing) throw new Error('Database sedang diganti (impor), coba lagi sebentar.');
+  dbInFlight++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    dbInFlight--;
+    if (dbInFlight === 0) {
+      for (const wake of dbDrainWaiters.splice(0)) wake();
+    }
+  };
+}
+
+async function waitDbDrained(timeoutMs: number): Promise<boolean> {
+  if (dbInFlight === 0) return true;
+  let timer: ReturnType<typeof setTimeout>;
+  const drained = new Promise<boolean>((resolve) => dbDrainWaiters.push(() => resolve(true)));
+  const timedOut = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), timeoutMs); });
+  try {
+    return await Promise.race([drained, timedOut]);
+  } finally {
+    clearTimeout(timer!);
+  }
+}
 
 function cwd() { return process.cwd(); }
 
@@ -144,7 +179,15 @@ export async function openDB() {
 }
 
 export async function queryAll(sqlText: string, params: any[] = [], internal = false): Promise<Row[]> {
-  if (!internal) await ensureDb();
+  if (internal) return queryAllInner(sqlText, params);
+  const release = acquireDbSlot();
+  try {
+    await ensureDb();
+    return await queryAllInner(sqlText, params);
+  } finally { release(); }
+}
+
+async function queryAllInner(sqlText: string, params: SqlParams = []): Promise<Row[]> {
   if (usePG && pgPool) {
     const { text, values } = numbered(toPg(sqlText), params);
     const res = await pgPool.query(text, values);
@@ -165,7 +208,15 @@ export async function queryOne(sqlText: string, params: any[] = [], internal = f
 }
 
 export async function queryExec(sqlText: string, params: any[] = [], internal = false): Promise<{ lastInsertId: number; changes: number }> {
-  if (!internal) await ensureDb();
+  if (internal) return queryExecInner(sqlText, params);
+  const release = acquireDbSlot();
+  try {
+    await ensureDb();
+    return await queryExecInner(sqlText, params);
+  } finally { release(); }
+}
+
+async function queryExecInner(sqlText: string, params: SqlParams = []): Promise<{ lastInsertId: number; changes: number }> {
   if (usePG && pgPool) {
     let s = toPg(sqlText);
     const isInsert = /^\s*insert\b/i.test(s);
@@ -187,7 +238,14 @@ export async function queryExec(sqlText: string, params: any[] = [], internal = 
 }
 
 export async function txExec(sqls: any[][]): Promise<void> {
-  await ensureDb();
+  const release = acquireDbSlot();
+  try {
+    await ensureDb();
+    return await txExecInner(sqls);
+  } finally { release(); }
+}
+
+async function txExecInner(sqls: SqlParams[]): Promise<void> {
   if (usePG && pgPool) {
     const client = await pgPool.connect();
     try {
@@ -223,7 +281,14 @@ export async function txExec(sqls: any[][]): Promise<void> {
 }
 
 export async function txExecResult(sqls: any[][]): Promise<number[]> {
-  await ensureDb();
+  const release = acquireDbSlot();
+  try {
+    await ensureDb();
+    return await txExecResultInner(sqls);
+  } finally { release(); }
+}
+
+async function txExecResultInner(sqls: SqlParams[]): Promise<number[]> {
   if (usePG && pgPool) {
     const client = await pgPool.connect();
     try {
@@ -285,7 +350,14 @@ export type Tx = {
 };
 
 export async function txRun<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-  await ensureDb();
+  const release = acquireDbSlot();
+  try {
+    await ensureDb();
+    return await txRunInner(fn);
+  } finally { release(); }
+}
+
+async function txRunInner<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   if (usePG && pgPool) {
     const client = await pgPool.connect();
     try {
@@ -642,8 +714,8 @@ async function initDb() {
   }
 }
 
-export async function ensureDb() {
-  if (dbReplacing) throw new Error('Database sedang diganti (impor), coba lagi sebentar.');
+export async function ensureDb(duringReplace = false) {
+  if (dbReplacing && !duringReplace) throw new Error('Database sedang diganti (impor), coba lagi sebentar.');
   if (inited) return;
   if (!initPromise) {
     initPromise = initDb().then(() => { inited = true; }).catch((e) => { initPromise = null; throw e; });
@@ -656,12 +728,14 @@ export async function ensureDb() {
 // tidak ada di server ini, jadi ekspor/impor file ditolak di lapisan API.
 // Ekspor memakai VACUUM INTO: salinan konsisten satu file (termasuk data
 // WAL yang belum checkpoint), tanpa menyentuh .env/secret apa pun.
-// Impor: backup otomatis DB lama (VACUUM INTO folder backups/), tutup
-// koneksi, ganti file secara atomik (rename), buka ulang + initDb (migrasi
-// skema idempoten jalan seperti restart). Bila init DB baru gagal, file
-// backup dipulihkan dan DB lama dibuka lagi — aplikasi tidak tertinggal
-// tanpa database. Selama penggantian, ensureDb menolak request lain
-// (freshUser menerjemahkannya jadi 503 "server sibuk").
+// Impor: gerbang query/cron ditutup dan operasi berjalan ditunggu
+// selesai (koneksi transaksi libsql tidak ikut tertutup oleh
+// client.close(), jadi file tidak boleh diganti selagi transaksi jalan),
+// backup otomatis DB lama, checkpoint + integrity_check file impor,
+// tutup koneksi, hapus sidecar -wal/-shm lama, ganti file secara atomik
+// (rename), integrity_check file terpasang, buka ulang + initDb.
+// Gagal: backup dipulihkan dengan urutan sama. Selama impor, query baru
+// ditolak (freshUser menerjemahkannya jadi 503 "server sibuk").
 
 export function localSqlitePaths(): { dataDir: string; dbPath: string } | null {
   const forceSqlite = process.env.BELINK_FORCE_SQLITE === '1';
@@ -677,7 +751,7 @@ export function dbMode(): 'sqlite' | 'turso' | 'postgres' {
 }
 
 async function vacuumInto(dest: string) {
-  await ensureDb();
+  await ensureDb(true);
   if (!sqlite || tursoMode || usePG) throw new Error('Database bukan SQLite lokal.');
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   if (fs.existsSync(dest)) fs.rmSync(dest);
@@ -685,9 +759,43 @@ async function vacuumInto(dest: string) {
 }
 
 export async function exportLocalSqlite(dest: string): Promise<number> {
-  if (dbReplacing) throw new Error('Database sedang diganti, coba lagi sebentar.');
-  await vacuumInto(dest);
-  return fs.statSync(dest).size;
+  const release = acquireDbSlot();
+  try {
+    await vacuumInto(dest);
+    return fs.statSync(dest).size;
+  } finally { release(); }
+}
+
+function removeSidecars(filePath: string) {
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    fs.rmSync(filePath + suffix, { force: true });
+    if (fs.existsSync(filePath + suffix)) {
+      throw new Error(`File sisa ${path.basename(filePath + suffix)} tidak bisa dihapus; impor dibatalkan agar database tidak rusak.`);
+    }
+  }
+}
+
+// Buka file SQLite lepas (bukan client utama): integrity_check harus ok,
+// lalu wal_checkpoint(TRUNCATE) supaya seluruh isi WAL masuk file utama
+// dan file berdiri sendiri tanpa -wal/-shm. Tutup, bersihkan sidecar.
+// libsql close() tidak checkpoint dan meninggalkan -wal/-shm, jadi
+// langkah ini wajib sebelum file dipindah/diganti.
+async function checkpointAndVerify(filePath: string) {
+  const client = createClient({ url: 'file:' + filePath });
+  try {
+    const integrity = await client.execute('PRAGMA integrity_check');
+    const verdict = String((integrity.rows[0] as Record<string, unknown> | undefined)?.integrity_check || '');
+    if (verdict !== 'ok') throw new Error('integrity_check gagal: ' + verdict);
+    await client.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+  } finally {
+    try { client.close(); } catch { /* sudah tertutup */ }
+  }
+  removeSidecars(filePath);
+}
+
+async function checkpointMainClient() {
+  if (!sqlite) return;
+  try { await sqlite.execute('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* DB bukan WAL */ }
 }
 
 function closeSqliteClient() {
@@ -697,42 +805,73 @@ function closeSqliteClient() {
   initPromise = null;
 }
 
-function swapDbFile(src: string, dbPath: string, keepSrc = false) {
-  for (const suffix of ['-wal', '-shm', '-journal']) {
-    try { fs.rmSync(dbPath + suffix, { force: true }); } catch { /* abaikan */ }
-  }
-  if (keepSrc) { fs.copyFileSync(src, dbPath); return; }
+function fsyncDir(dir: string) {
   try {
-    fs.renameSync(src, dbPath);
-  } catch {
-    fs.copyFileSync(src, dbPath);
-    fs.rmSync(src, { force: true });
+    const fd = fs.openSync(dir, 'r');
+    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  } catch { /* filesystem tidak mendukung */ }
+}
+
+// Ganti file DB secara atomik: sidecar lama dihapus dan dipastikan
+// hilang dulu (WAL lama di samping file baru = malformed), lalu rename
+// (src harus sudah satu folder dengan dbPath agar rename atomik; bila
+// beda filesystem, salin ke file sementara di folder tujuan dulu).
+function swapDbFile(src: string, dbPath: string, keepSrc = false) {
+  removeSidecars(dbPath);
+  let staged = src;
+  if (keepSrc || path.dirname(path.resolve(src)) !== path.dirname(path.resolve(dbPath))) {
+    staged = dbPath + `.swap-${process.pid}-${Date.now()}`;
+    fs.copyFileSync(src, staged);
+    const fd = fs.openSync(staged, 'r+');
+    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   }
+  fs.renameSync(staged, dbPath);
+  if (!keepSrc && staged !== src) fs.rmSync(src, { force: true });
+  removeSidecars(src);
+  fsyncDir(path.dirname(dbPath));
+}
+
+// Pasang file candidate sebagai DB aktif lalu buka + init. Gerbang
+// impor harus sudah tertutup dan tidak ada operasi berjalan.
+// Melempar error bila verifikasi/init gagal (file candidate mungkin
+// sudah terpasang; pemanggil yang rollback).
+async function installDbFile(candidate: string, dbPath: string, keepCandidate = false) {
+  await checkpointAndVerify(candidate);
+  await checkpointMainClient();
+  closeSqliteClient();
+  swapDbFile(candidate, dbPath, keepCandidate);
+  // Verifikasi file yang benar-benar terpasang, sebelum init menulis apa pun.
+  await checkpointAndVerify(dbPath);
+  await ensureDb(true);
 }
 
 // Ganti DB lokal dengan file src (sudah divalidasi pemanggil).
-// Mengembalikan path backup DB lama. Melempar error setelah rollback
-// bila DB baru gagal dibuka/diinisialisasi.
+// Urutan aman: tutup gerbang query/cron -> tunggu operasi berjalan
+// selesai -> backup DB lama -> checkpoint+verifikasi file impor ->
+// tutup koneksi -> hapus sidecar lama -> rename atomik ->
+// integrity_check file terpasang -> buka ulang + init. Gagal di titik
+// mana pun setelah backup: backup dipulihkan dengan urutan yang sama.
+// Mengembalikan path backup DB lama.
 export async function importLocalSqlite(src: string, backupPath: string): Promise<{ backupPath: string }> {
   const paths = localSqlitePaths();
   if (!paths) throw new Error('Database bukan SQLite lokal.');
   if (dbImportInFlight) throw new Error('Impor database lain sedang berjalan.');
   dbImportInFlight = true;
+  dbReplacing = true;
   try {
+    if (!(await waitDbDrained(30_000))) {
+      throw new Error('Impor dibatalkan: masih ada transaksi/query berjalan setelah 30 detik. Database tidak diubah, coba lagi sebentar.');
+    }
     await vacuumInto(backupPath);
-    dbReplacing = true;
-    closeSqliteClient();
-    swapDbFile(src, paths.dbPath);
-    dbReplacing = false;
     try {
-      await ensureDb();
+      await installDbFile(src, paths.dbPath);
     } catch (e) {
       // Rollback: pulihkan backup, buka DB lama lagi.
-      dbReplacing = true;
-      closeSqliteClient();
-      swapDbFile(backupPath, paths.dbPath, true);
-      dbReplacing = false;
-      await ensureDb();
+      try {
+        await installDbFile(backupPath, paths.dbPath, true);
+      } catch (rollbackError) {
+        throw new Error(`Database impor gagal (${(e as Error)?.message || e}) dan pemulihan backup ikut gagal (${(rollbackError as Error)?.message || rollbackError}). Backup ada di ${backupPath}; pulihkan manual saat aplikasi berhenti.`);
+      }
       throw new Error(`Database impor gagal dibuka (${(e as Error)?.message || e}). Database lama dipulihkan dari backup.`);
     }
     return { backupPath };
