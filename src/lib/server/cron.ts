@@ -15,9 +15,19 @@ const defs = [
   { key:'auto_isolir', name:'Auto Isolir', enabled:false, interval:1440 },
   { key:'voucher_expire', name:'Voucher Hotspot Kedaluwarsa', enabled:true, interval:5 },
 ];
-const running = new Set<string>();
-const startedAt = nowJakarta();
-let scheduler: ReturnType<typeof setInterval> | undefined;
+// State scheduler di globalThis: bundle produksi memuat modul ini dalam
+// beberapa salinan (plugin Nitro + chunk SSR route), variabel modul
+// membuat guard start/running tidak saling terlihat antar salinan.
+type CronRuntime = {
+  running: Set<string>;
+  startedAt: string;
+  scheduler: ReturnType<typeof setInterval> | undefined;
+};
+const rt: CronRuntime = (globalThis as typeof globalThis & { __belinkCronRuntime?: CronRuntime }).__belinkCronRuntime ||= {
+  running: new Set<string>(), startedAt: nowJakarta(), scheduler: undefined,
+};
+const running = rt.running;
+const startedAt = rt.startedAt;
 
 // Interval dibatasi 1-10080 menit (maks 7 hari); auto_isolir minimal
 // 60 menit agar tidak mengisolir berulang terlalu agresif.
@@ -168,24 +178,35 @@ export async function saveCronSettings(body: Record<string,any>) {
   }
 }
 
+async function schedulerTick() {
+  for (const def of defs) {
+    try {
+      const cfg = await config(def);
+      if (!cfg.enabled || running.has(def.key)) continue;
+      const last = Date.parse(cfg.lastRun.replace(' ','T') + '+07:00');
+      if (!cfg.lastRun || !Number.isFinite(last) || Date.now()-last >= cfg.intervalMin*60000) {
+        void runCronJob(def.key).catch(e => console.error('[cron]',def.key,e));
+      }
+    } catch (e) { console.error('[cron scheduler]',e); }
+  }
+}
+
 export function startCronScheduler() {
-  if (scheduler) return;
-  scheduler = setInterval(async () => {
-    for (const def of defs) {
-      try {
-        const cfg = await config(def);
-        if (!cfg.enabled || running.has(def.key)) continue;
-        const last = Date.parse(cfg.lastRun.replace(' ','T') + '+07:00');
-        if (!cfg.lastRun || !Number.isFinite(last) || Date.now()-last >= cfg.intervalMin*60000) {
-          void runCronJob(def.key).catch(e => console.error('[cron]',def.key,e));
-        }
-      } catch (e) { console.error('[cron scheduler]',e); }
-    }
-  },30000);
-  scheduler.unref?.();
+  if (rt.scheduler) return;
+  rt.scheduler = setInterval(() => { void schedulerTick(); },30000);
+  rt.scheduler.unref?.();
 }
 
 export function stopCronScheduler() {
-  if (scheduler) clearInterval(scheduler);
-  scheduler = undefined;
+  if (rt.scheduler) clearInterval(rt.scheduler);
+  rt.scheduler = undefined;
+}
+
+// Setelah impor DB: hidupkan ulang penjadwal dan langsung cek job yang
+// jatuh tempo terhadap setting DB baru, tanpa menunggu tick 30 detik
+// berikutnya apalagi restart instance.
+export function refreshCronScheduler() {
+  stopCronScheduler();
+  startCronScheduler();
+  void schedulerTick();
 }

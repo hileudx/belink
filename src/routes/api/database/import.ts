@@ -2,8 +2,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
-import { fail, ok, requireCap, serverError } from '@/lib/server/auth';
-import { importLocalSqlite, localSqlitePaths, queryOne } from '@/lib/server/db';
+import { decryptRouter, fail, ok, requireCap, serverError } from '@/lib/server/auth';
+import { refreshCronScheduler } from '@/lib/server/cron';
+import { importLocalSqlite, localSqlitePaths, queryAll, queryOne } from '@/lib/server/db';
 import { DB_IMPORT_MAX_BYTES, auditDb, dbStamp, pruneBackups, validateSqliteBelink } from '@/lib/server/database';
 
 // Impor DB: ganti database SQLite lokal dengan file .sqlite unggahan.
@@ -46,8 +47,28 @@ async function POST(req: Request) {
     const backupName = `belink-backup-${dbStamp()}.sqlite`;
     await importLocalSqlite(tmp, path.join(backupDir, backupName));
     pruneBackups(backupDir);
+    // Segarkan penjadwal cron terhadap setting DB baru (lease/last_run
+    // basi sudah dibersihkan di importLocalSqlite) — tanpa restart.
+    refreshCronScheduler();
+    // Password router hanya terbaca bila ENCRYPTION_KEY/SESSION_SECRET
+    // server ini sama dengan server asal DB. Periksa sekarang dan
+    // laporkan, jangan biarkan cron gagal dekripsi diam-diam.
+    let routerWarning = '';
+    try {
+      const routers = await queryAll('SELECT id, api_password FROM routers');
+      let undecryptable = 0;
+      for (const r of routers) {
+        try { decryptRouter(r); } catch { undecryptable++; }
+      }
+      if (undecryptable > 0) {
+        routerWarning = ` Peringatan: ${undecryptable} password router tidak dapat didekripsi dengan kunci server ini (ENCRYPTION_KEY/SESSION_SECRET berbeda dari server asal). Masukkan ulang password router tersebut lewat menu Router, atau samakan kuncinya lalu restart.`;
+        console.warn(`[database/import] ${undecryptable} password router tidak dapat didekripsi setelah impor.`);
+      }
+    } catch (e) {
+      console.warn('[database/import] Pemeriksaan dekripsi router setelah impor gagal.', e);
+    }
     auditDb('import', u.username, `file ${file.size} byte, ${info.users} pengguna, ${info.customers} pelanggan, backup lama ${backupName}`);
-    return ok(`Database berhasil diimpor (${info.customers} pelanggan, ${info.users} pengguna). Database lama dibackup sebagai backups/${backupName}. Silakan login ulang bila sesi terputus.`, { backup: backupName });
+    return ok(`Database berhasil diimpor (${info.customers} pelanggan, ${info.users} pengguna). Database lama dibackup sebagai backups/${backupName}. Silakan login ulang bila sesi terputus.${routerWarning}`, { backup: backupName });
   } catch (e) {
     const msg = String((e as Error)?.message || '');
     if (/bukan|rusak|tidak ada|tidak cocok|tidak punya|dipulihkan|sedang/.test(msg)) return fail(msg, 400);
