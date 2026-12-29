@@ -2,7 +2,6 @@ import { useApiQuery, useMe } from '@/lib/client/query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table';
 import SortableHeader from '@/components/shared/SortableHeader';
 import * as React from 'react';
-import { Link } from '@/lib/router';
 import { useSearchParams } from '@/lib/router';
 import { Input } from '@/components/ui/input';
 import { rupiah } from '@/lib/client/format';
@@ -64,7 +63,6 @@ function Inner(){
     <form method="get" action="/customers" onSubmit={(e)=>{e.preventDefault();search.flush();}} className="mt-4 flex w-full max-w-md flex-wrap gap-2">
       {status?<input type="hidden" name="status" value={status}/>:null}{koneksi?<input type="hidden" name="koneksi" value={koneksi}/>:null}
       <Input type="search" name="q" value={search.input} onChange={(e:any)=>search.onChange(e.target.value)} placeholder="Cari nama, username PPPoE, WA, alamat…" aria-label="Cari pelanggan" className="min-w-0 flex-1 max-sm:basis-full"/>
-      {kata?<Link onClick={search.cancel} to={status||koneksi?`/customers?${new URLSearchParams({...(status?{status}:{}),...(koneksi?{koneksi}:{})}).toString()}`:'/customers'} className="inline-flex min-h-11 shrink-0 items-center rounded-md border px-3 text-sm sm:min-h-0">Hapus</Link>:null}
       {canView?<Button type="button" variant="outline" asChild title="Unduh CSV semua pelanggan sesuai kategori/filter/pencarian aktif"><a href={'/api/customers/export'+(()=>{ const qs=new URLSearchParams(); if(status)qs.set('status',status); if(koneksi)qs.set('koneksi',koneksi); if(kata)qs.set('q',kata); const t=qs.toString(); return t?'?'+t:''; })()} download><Download className="h-4 w-4"/>Ekspor CSV</a></Button>:null}
     </form></div>
   {err?<p className="text-sm text-destructive">{err}</p>:null}
