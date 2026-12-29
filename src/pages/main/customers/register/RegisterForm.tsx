@@ -78,7 +78,7 @@ export default function RegisterForm({ packages, routers, prefillPppoe, prefillR
                   <SecretPicker secrets={secrets} filter={field.state.value} onPick={(name)=>{ field.handleChange(name); setSecretOpen(false); }} />
                 </div>
               ) : null}
-              {secrets.length?<p className="text-xs text-muted-foreground">{secrets.length} secret termuat dari MikroTik — pilih yang sudah ada, atau kosongkan agar sistem membuat secret baru saat registrasi.</p>:null}
+              {secrets.length?<p className="text-xs text-muted-foreground">{secrets.length} secret termuat dari MikroTik</p>:null}
             </div>
           )}</form.Field>
           <div className="space-y-1.5 sm:col-span-2">
@@ -87,7 +87,6 @@ export default function RegisterForm({ packages, routers, prefillPppoe, prefillR
             <p className="text-xs text-muted-foreground">PNG/JPG/GIF/WebP, maks 5 MB. Boleh dikosongkan.</p>
             {fotoPreview ? <div className="flex items-center gap-3 pt-1"><img src={fotoPreview} alt="Preview foto rumah" className="h-20 w-28 rounded-md border object-cover" /><Button type="button" size="sm" variant="outline" onClick={() => { setFoto(null); setFotoPreview(''); const el = document.getElementById('r-foto') as HTMLInputElement | null; if (el) el.value = ''; }}>Hapus foto</Button></div> : null}
           </div>
-          <p className="text-xs text-muted-foreground sm:col-span-2">ID Pelanggan adalah username PPPoE di MikroTik, dan password PPPoE-nya sama dengan ID tersebut. Kosongkan ID bila ingin dibuat otomatis dengan format tahunbulantanggaljammenitdetik (mis. 20261224133009); passwordnya mengikuti ID itu. Bila secret sudah ada di MikroTik, password lamanya tidak diubah.</p>
           <form.Subscribe selector={(s:any)=>s.isSubmitting}>{(busy:boolean)=>(<div className="flex gap-2 sm:col-span-2 pt-2"><Button type="submit" disabled={busy}>{busy?<Loader2 className="animate-spin"/>:null}Tambah Pelanggan</Button></div>)}</form.Subscribe>
         </form>
       </CardContent>

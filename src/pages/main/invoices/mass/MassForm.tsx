@@ -10,7 +10,7 @@ import { formatTanggal, rupiah } from '@/lib/client/format';
 // Form terkendali dari halaman: `preview` selalu hasil fetch untuk
 // periode/scope yang sama dengan `fields` (lihat page.tsx). Selama
 // `stale` (memuat/gagal/parameter baru berubah) eksekusi dinonaktifkan.
-export default function MassForm({opts,tglDefault,waOn,fields,setFields,preview,loading,stale,previewErr,onRetry}:any){
+export default function MassForm({opts,tglDefault,waOn,fields,setFields,preview,loading,stale}:any){
 
  const [confirmOpen,setConfirmOpen]=React.useState(false);
  const dueForm=useForm({defaultValues:{tgl:String(tglDefault)},onSubmit:async({value})=>{await saveDue(value.tgl);}});
@@ -35,16 +35,14 @@ export default function MassForm({opts,tglDefault,waOn,fields,setFields,preview,
  <div className="space-y-1.5"><Label>Kirim WA Tagihan</Label><div className="flex h-9 items-center gap-2"><Switch checked={f.wa===1} onCheckedChange={v=>setF({wa:v?1:0})} aria-label="Antrekan WA tagihan"/><span className="text-sm text-muted-foreground">Antrekan WA</span></div>{!waOn?<p className="text-xs text-muted-foreground">WhatsApp nonaktif — pesan tetap masuk antrean dan terkirim setelah WA diaktifkan.</p>:null}</div>
  <div>
    <Button type="button" disabled={!bisaEksekusi} onClick={()=>setConfirmOpen(true)}>{loading?<Loader2 className="animate-spin"/>:null}Buat {stale?'…':count} Tagihan</Button>
-   {previewErr?<p className="mt-1 text-xs text-destructive">Pratinjau gagal dimuat. <button type="button" className="underline" onClick={onRetry}>Coba lagi</button></p>
-    :stale?<p className="mt-1 text-xs text-muted-foreground">Menunggu pratinjau sinkron dengan periode/scope…</p>
-    :!count?<p className="mt-1 text-xs text-muted-foreground">Tidak ada pelanggan yang perlu dibuatkan tagihan pada pratinjau ini.</p>:null}
+   {!stale&&!count?<p className="mt-1 text-xs text-muted-foreground">Tidak ada pelanggan yang perlu dibuatkan tagihan pada pratinjau ini.</p>:null}
  </div>
  </div></CardContent></Card>
  <Card><CardHeader><CardTitle>Tanggal Jatuh Tempo Default</CardTitle></CardHeader><CardContent><form onSubmit={(e)=>{e.preventDefault();e.stopPropagation();void dueForm.handleSubmit();}} className="flex flex-wrap items-end gap-3" noValidate><dueForm.Field name="tgl" validators={{onChange:angkaRentang('Tanggal jatuh tempo default',1,28),onSubmit:angkaRentang('Tanggal jatuh tempo default',1,28)}}>{(field)=>(<div className="space-y-1.5"><Label htmlFor="m-tgl">Setiap tanggal</Label><Input id="m-tgl" type="number" min="1" max="28" className="w-28" value={field.state.value} onBlur={field.handleBlur} onChange={e=>field.handleChange(e.target.value)} aria-invalid={field.state.meta.errors.length>0}/><FieldError field={field}/></div>)}</dueForm.Field><Button type="submit" variant="outline" disabled={due}>Simpan Default</Button></form></CardContent></Card>
  <Dialog open={confirmOpen} onOpenChange={(o:boolean)=>{ if(!b) setConfirmOpen(o); }}>
   <DialogContent>
    <DialogHeader><DialogTitle>Buat Tagihan Massal?</DialogTitle>
-   <DialogDescription>Periksa ringkasan berikut — sesuai pratinjau yang sedang tampil.</DialogDescription></DialogHeader>
+   <DialogDescription className="sr-only">Periksa ringkasan berikut — sesuai pratinjau yang sedang tampil.</DialogDescription></DialogHeader>
    <dl className="space-y-1.5 text-sm">
     <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Periode</dt><dd className="font-medium">{f.periode}</dd></div>
     <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Scope pelanggan</dt><dd className="font-medium">{scopeLabel}</dd></div>

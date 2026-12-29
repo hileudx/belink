@@ -13,7 +13,19 @@ function RootRedirect() {
     setErr('');
     probeSession().then((probe) => {
       if (!active) return;
-      if (probe.status === 'authenticated') { window.location.replace('/dashboard'); return; }
+      if (probe.status === 'authenticated') {
+        const perms: string[] = probe.data?.permissions || [];
+        const role = probe.data?.user?.role;
+        const can = (k: string) => role === 'super_admin' || perms.includes(k);
+        const landing = can('dashboard') ? '/dashboard'
+          : can('customers.view') ? '/customers'
+          : can('invoices.view') ? '/invoices'
+          : can('hotspot.view') ? '/hotspot'
+          : can('profile.view') ? '/profile' : '';
+        if (landing) { window.location.replace(landing); return; }
+        setErr('Akun ini tidak memiliki akses ke halaman mana pun. Hubungi admin.');
+        return;
+      }
       if (probe.status === 'unauthenticated') { window.location.replace('/login'); return; }
       setErr(probe.message || 'Server sibuk, silakan coba lagi.');
     });

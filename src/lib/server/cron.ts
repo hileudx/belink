@@ -9,11 +9,11 @@ import {
 } from './sync';
 
 const defs = [
-  { key:'wa_queue', name:'Proses Antrean WA', desc:'Kirim antrean WA yang tertunda sesuai jadwal.', enabled:false, interval:5 },
-  { key:'sync_jobs', name:'Sinkronisasi MikroTik', desc:'Retry outbox sinkronisasi DB ke MikroTik (aktivasi/isolir/voucher yang gagal).', enabled:true, interval:5 },
-  { key:'sync_koneksi', name:'Sinkron Koneksi', desc:'Sinkronkan status koneksi PPPoE dari MikroTik.', enabled:true, interval:5 },
-  { key:'auto_isolir', name:'Auto Isolir', desc:'Isolir pelanggan menunggak melewati jatuh tempo.', enabled:false, interval:1440 },
-  { key:'voucher_expire', name:'Voucher Hotspot Kedaluwarsa', desc:'Catat login pertama voucher dan hapus yang masa berlaku kalendernya habis dari MikroTik.', enabled:true, interval:5 },
+  { key:'wa_queue', name:'Proses Antrean WA', enabled:false, interval:5 },
+  { key:'sync_jobs', name:'Sinkronisasi MikroTik', enabled:true, interval:5 },
+  { key:'sync_koneksi', name:'Sinkron Koneksi', enabled:true, interval:5 },
+  { key:'auto_isolir', name:'Auto Isolir', enabled:false, interval:1440 },
+  { key:'voucher_expire', name:'Voucher Hotspot Kedaluwarsa', enabled:true, interval:5 },
 ];
 const running = new Set<string>();
 const startedAt = nowJakarta();
@@ -154,7 +154,7 @@ export async function getCronData() {
     const cfg = await config(def);
     configs[def.key] = cfg;
     const isRunning = running.has(def.key) || await leaseActive(`cron:${def.key}`);
-    jobs.push({ key:def.key,name:def.name,desc:def.desc,enabled:cfg.enabled,interval:cfg.intervalMin,lastStatus:cfg.lastStatus,lastResult:cfg.lastResult,lastRun:cfg.lastRun,running:isRunning,nextRun:cfg.enabled?`tiap ${cfg.intervalMin} mnt`:'' });
+    jobs.push({ key:def.key,name:def.name,enabled:cfg.enabled,interval:cfg.intervalMin,lastStatus:cfg.lastStatus,lastResult:cfg.lastResult,lastRun:cfg.lastRun,running:isRunning,nextRun:cfg.enabled?`tiap ${cfg.intervalMin} mnt`:'' });
   }
   const syncJobs = await getSyncJobsSummary();
   return { success:true,jobs,config:configs,syncJobs,state:{startedAt,running:Object.fromEntries(jobs.map(j=>[j.key,j.running]))} };

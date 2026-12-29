@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { Download, Loader2, Upload } from 'lucide-react';
 import { useForm, useStore } from '@tanstack/react-form';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { apiPost } from '@/components/shared/ui';
 import { TextareaField, csvWajib } from '@/lib/client/form';
@@ -20,7 +20,7 @@ export default function ImportForm() {
     } });
   const busy = useStore(form.store, (s) => s.isSubmitting);
   return (<div className="space-y-4 max-w-3xl"><Card>
-    <CardHeader><CardTitle>Data CSV</CardTitle><CardDescription>Router &amp; paket dicocokkan berdasarkan nama (huruf besar/kecil diabaikan). PPPoE duplikat dilewati.</CardDescription></CardHeader>
+    <CardHeader><CardTitle>Data CSV</CardTitle></CardHeader>
     <CardContent><form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void form.handleSubmit(); }} className="space-y-4" noValidate>
       <TextareaField form={form} name="csv" id="impor-csv" label="Isi CSV" rows={10} placeholder={template} validators={{ onChange: csvWajib, onSubmit: csvWajib }} />
       <div className="flex flex-wrap gap-2">

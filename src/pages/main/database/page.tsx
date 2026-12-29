@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { Download, Loader2, TriangleAlert, Upload } from 'lucide-react';
 import { useApiQuery } from '@/lib/client/query';
 import { apiFetch } from '@/lib/client/api';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -118,7 +118,6 @@ export default function Page() {
             <Card>
               <CardHeader>
                 <CardTitle>Impor DB</CardTitle>
-                <CardDescription>Ganti database saat ini dengan file .sqlite hasil ekspor Belink. Database lama dibackup otomatis di folder backups/ sebelum diganti.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <Alert variant="destructive">

@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Link } from "@/lib/router";
 import { cn } from "cn";
-import { ChevronDown, CircleUserRound, LogOut, Settings } from "lucide-react";
+import { ChevronDown, CircleUserRound, LogOut } from "lucide-react";
 
 export default function UserDropdown({ user, loggingOut, onLogout }: any) {
   const canProfile = user?.role === 'super_admin' || (user?.permissions || []).includes('profile.view');
@@ -58,14 +58,7 @@ export default function UserDropdown({ user, loggingOut, onLogout }: any) {
         <DropdownMenuItem asChild>
           <Link to="/profile">
             <CircleUserRound className="size-6" />
-            Ubah Profile
-          </Link>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem asChild>
-          <Link to="/profile">
-            <Settings className="size-6" />
-            Pengaturan Akun
+            Profil
           </Link>
         </DropdownMenuItem>
 
