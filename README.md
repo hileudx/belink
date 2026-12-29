@@ -1,7 +1,7 @@
 # Belink
 
 Aplikasi billing ISP: pelanggan PPPoE, paket, router MikroTik,
-tagihan/pembayaran, WhatsApp gateway, OLT, topologi, dan voucher
+tagihan/pembayaran, WhatsApp (Baileys langsung), OLT, topologi, dan voucher
 hotspot. Dibangun dengan
 [TanStack Start](https://tanstack.com/start) (Vite + TanStack Router
 + Nitro).

@@ -4,13 +4,9 @@ import { acquireLease, releaseLease } from './sync';
 import { jakartaPlusMinutes, nowJakarta, timeJakartaHHMM, todayJakarta } from './time';
 import { baileysConnected, baileysStatus, sendBaileysImage, sendBaileysText, startBaileys, stopBaileys } from './baileys';
 
-export type WaMode = 'gowa' | 'baileys';
-export async function waMode(): Promise<WaMode> {
-  return (await getSetting('wa_mode', 'gowa')) === 'baileys' ? 'baileys' : 'gowa';
-}
-// Mode Baileys: pastikan socket jalan (mis. setelah restart/mode baru
-// diganti). Tunggu sebentar hanya bila sesi lama mungkin tersambung lagi;
-// bila masih perlu scan QR, pemanggil fallback ke GOWA.
+// WhatsApp hanya lewat Baileys langsung di Belink. Pastikan socket jalan
+// (mis. setelah restart). Tunggu sebentar hanya bila sesi lama mungkin
+// tersambung lagi; bila masih perlu scan QR, antrean menunggu.
 async function ensureBaileys(): Promise<boolean> {
   if (baileysConnected()) return true;
   await startBaileys().catch(() => {});
@@ -21,11 +17,8 @@ async function ensureBaileys(): Promise<boolean> {
   }
   return baileysConnected();
 }
-// Status gateway sesuai mode terpilih; bentuknya sama untuk UI.
-export async function waGatewayStatus() {
-  const mode = await waMode();
-  const status = mode === 'baileys' ? await baileysStatus() : await gowaStatus();
-  return { mode, ...status };
+export async function waStatus() {
+  return baileysStatus();
 }
 
 export function normalizeWaPhone(raw: string) {
@@ -96,29 +89,6 @@ export async function cancelInvoiceWaQueue(invoiceId: number) {
   }
 }
 
-async function waBase() { return (await getSetting('wa_api_url','http://127.0.0.1:3000')).replace(/\/+$/,''); }
-async function waHeaders() {
-  const headers: Record<string,string> = { 'Content-Type':'application/json' };
-  const token = await getSetting('wa_api_token','');
-  if (token) headers.Authorization = 'Basic ' + Buffer.from(token).toString('base64');
-  const device = await getSetting('wa_device_id','');
-  if (device) headers['X-Device-Id'] = device;
-  return headers;
-}
-async function gatewayFetch(method: string, path: string, body?: any, timeoutMs = 15000) {
-  const base = await waBase();
-  const headers = await waHeaders();
-  const resp = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
-  const text = await resp.text();
-  let json: any = {};
-  try { json = JSON.parse(text); } catch { json = { message:text }; }
-  return { status:resp.status, data:json, text };
-}
-function gowaData(out: any) { return out?.results && typeof out.results === 'object' ? out.results : out?.data && typeof out.data === 'object' ? out.data : out || {}; }
-function waOk(status: number, data: any) {
-  const code = String(data?.code || '').toUpperCase();
-  return status >= 200 && status < 300 && ['200','SUCCESS','OK'].includes(code);
-}
 async function logWa(customerId: number, type: string, target: string, message: string, status: string, response: string) {
   try { await queryExec('INSERT INTO wa_logs (customer_id,tipe,target,pesan,status,respon,created_at) VALUES (?,?,?,?,?,?,?)', [customerId || null,type,target,message,status,response,nowJakarta()]); } catch (e) { console.error('[wa] log failure',e); }
 }
@@ -126,81 +96,37 @@ export async function sendWaImage(customerId:number,type:string,phone:string,cap
   const target=normalizeWaPhone(phone);
   if(!target){await logWa(customerId,type,phone,caption,'gagal','nomor tidak valid');return {ok:false,message:'Nomor WA tidak valid.'};}
   try {
-    if ((await waMode()) === 'baileys' && (await ensureBaileys())) {
-      const result = await sendBaileysImage(target, caption, imagePath);
-      await logWa(customerId,type,target,caption,result.ok?'terkirim':'gagal',result.message);
-      return result;
+    if (!(await ensureBaileys())) {
+      const message='WhatsApp belum terhubung. Scan QR di tab Sambungkan.';
+      await logWa(customerId,type,target,caption,'gagal',message);
+      return {ok:false,message};
     }
-    // Mode Baileys tapi belum terhubung: fallback gateway lama (GOWA)
-    // sampai Baileys terbukti. Fallback hanya sebelum kirim, jadi tidak
-    // ada risiko pesan dobel dari dua jalur.
-    const file=await (await import('node:fs/promises')).readFile(imagePath);
-    const form=new FormData();
-    form.set('phone',target); form.set('caption',caption);
-    form.set('image',new Blob([new Uint8Array(file)],{type:'image/png'}),imagePath.split('/').pop() || 'kwitansi.png');
-    const headers:Record<string,string>={};
-    const token=await getSetting('wa_api_token',''); if(token)headers.Authorization='Basic '+Buffer.from(token).toString('base64');
-    const device=await getSetting('wa_device_id',''); if(device)headers['X-Device-Id']=device;
-    const response=await fetch((await waBase())+'/send/image',{method:'POST',headers,body:form,signal:AbortSignal.timeout(30000)});
-    const text=await response.text(); let data:any={}; try{data=JSON.parse(text);}catch{data={message:text};}
-    const ok=waOk(response.status,data); const message=String(data?.message || text || `GOWA HTTP ${response.status}`);
-    await logWa(customerId,type,target,caption,ok?'terkirim':'gagal',text);
-    return {ok,message};
+    const result = await sendBaileysImage(target, caption, imagePath);
+    await logWa(customerId,type,target,caption,result.ok?'terkirim':'gagal',result.message);
+    return result;
   } catch(e:any) {
     await logWa(customerId,type,target,caption,'gagal',e?.message || String(e));
-    return {ok:false,message:e?.message || 'Gagal mengirim gambar ke gateway WA.'};
+    return {ok:false,message:e?.message || 'Gagal mengirim gambar WhatsApp.'};
   }
 }
 export async function sendWa(customerId: number, type: string, phone: string, message: string) {
   const target = normalizeWaPhone(phone);
   if (!target) { await logWa(customerId,type,phone,message,'gagal','nomor tidak valid'); return { ok:false, message:'Nomor WA tidak valid.' }; }
   try {
-    if ((await waMode()) === 'baileys' && (await ensureBaileys())) {
-      const result = await sendBaileysText(target, message);
-      await logWa(customerId,type,target,message,result.ok?'terkirim':'gagal',result.message);
-      return result;
+    if (!(await ensureBaileys())) {
+      const msg = 'WhatsApp belum terhubung. Scan QR di tab Sambungkan.';
+      await logWa(customerId,type,target,message,'gagal',msg);
+      return { ok:false, message:msg };
     }
-    const res = await gatewayFetch('POST','/send/message',{ phone:target, message });
-    const ok = waOk(res.status,res.data);
-    const resultMessage = String(res.data?.message || res.text || `GOWA HTTP ${res.status}`);
-    await logWa(customerId,type,target,message,ok?'terkirim':'gagal',res.text);
-    return { ok, message:resultMessage };
+    const result = await sendBaileysText(target, message);
+    await logWa(customerId,type,target,message,result.ok?'terkirim':'gagal',result.message);
+    return result;
   } catch (e: any) {
     await logWa(customerId,type,target,message,'gagal',e?.message || String(e));
-    return { ok:false, message:e?.message || 'Gagal menghubungi gateway WA.' };
+    return { ok:false, message:e?.message || 'Gagal mengirim WhatsApp.' };
   }
 }
-export async function gowaStatus() {
-  const device = await getSetting('wa_device_id','');
-  const route = device ? `/devices/${encodeURIComponent(device)}/status` : '/app/status';
-  try {
-    const res = await gatewayFetch('GET',route,undefined,5000);
-    if (res.status < 200 || res.status >= 300) return { ok:false, connected:false, message:`GOWA HTTP ${res.status}` };
-    const data = gowaData(res.data);
-    const connected = data.is_connected === true && data.is_logged_in === true;
-    return { ok:connected, connected, message:connected?'Terhubung':'Belum terhubung', data };
-  } catch (e: any) { return { ok:false, connected:false, message: e?.name === 'TimeoutError' || /aborted|timeout/i.test(e?.message || '') ? 'GOWA tidak dapat dihubungi (timeout). Periksa Base URL & gateway.' : e?.message || 'GOWA tidak dapat dihubungi.' }; }
-}
-export async function gowaQrLogin() {
-  const device = await getSetting('wa_device_id','');
-  const route = device ? `/devices/${encodeURIComponent(device)}/login` : '/app/qr';
-  try {
-    const res = await gatewayFetch('GET',route,undefined,8000);
-    const code = String(res.data?.code || '').toUpperCase();
-    if (res.status < 200 || res.status >= 300) {
-      if (code.includes('ALREADY_LOGGED_IN')) {
-        const status = await gowaStatus();
-        if (status.connected) return { ok:true, already_logged_in:true };
-      }
-      return { ok:false, message:`GOWA HTTP ${res.status}: ${res.data?.message || ''}` };
-    }
-    const data = gowaData(res.data);
-    return { ok:true, qr_link:data.qr_link || data.qrLink || data.qrcode || data.qrString || '', qr_duration:data.qr_duration, already_logged_in:!!data.is_logged_in };
-  } catch (e: any) { return { ok:false, message:e?.message || 'Gagal menghubungi GOWA.' }; }
-}
-
 export async function waQrStart() {
-  if ((await waMode()) !== 'baileys') return { mode:'gowa' as const, ...(await gowaQrLogin()) };
   await startBaileys();
   // Beri socket kesempatan menerima QR pertama sebelum menjawab.
   for (let i = 0; i < 20; i++) {
@@ -209,12 +135,11 @@ export async function waQrStart() {
     await new Promise((r) => setTimeout(r, 500));
   }
   const status = await baileysStatus();
-  return { mode:'baileys' as const, ok:true, already_logged_in:status.connected, qr_image_url:status.qr_image_url, message:status.message };
+  return { ok:true, already_logged_in:status.connected, qr_image_url:status.qr_image_url, message:status.message };
 }
 export async function waLogout() {
-  if ((await waMode()) !== 'baileys') return { mode:'gowa' as const, message:'Logout/hentikan device dari dashboard GOWA (Belink hanya memakai API GOWA).' };
   await stopBaileys(true);
-  return { mode:'baileys' as const, message:'Sesi Baileys dikeluarkan. Buat QR baru untuk menyambungkan lagi.' };
+  return { message:'Sesi WhatsApp dikeluarkan. Hubungkan lagi untuk scan QR baru.' };
 }
 
 export async function sendInvoiceWhatsApp(invoice:any,admin:string,forcePaid=false) {
@@ -242,7 +167,7 @@ export async function sendInvoiceWhatsApp(invoice:any,admin:string,forcePaid=fal
 
 /**
  * Antrekan WA tagihan (belum lunas) ke wa_queue — jalur yang sama dengan
- * tagihan massal. Gateway nonaktif tidak membatalkan antrean;
+ * tagihan massal. WhatsApp nonaktif/belum terhubung tidak membatalkan antrean;
  * pesan terkirim oleh proses antrean setelah WA diaktifkan.
  * Mengembalikan status agar pemanggil bisa melaporkan antre/lewat/gagal.
  */
@@ -276,7 +201,7 @@ export async function processWaQueue(force = false) {
     return { success:false,message:'Proses antrean WA sedang berjalan di instance lain.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
   }
   try {
-    if ((await getSetting('wa_enabled','0')) !== '1') return { success:false,message:'WA gateway nonaktif.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
+    if ((await getSetting('wa_enabled','0')) !== '1') return { success:false,message:'WhatsApp nonaktif.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
     const jamKeMenit = (v: string, fallback: number) => {
       const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v || '').trim());
       return m ? Number(m[1]) * 60 + Number(m[2]) : fallback;
@@ -290,6 +215,9 @@ export async function processWaQueue(force = false) {
     const dalamJendela = start < end ? (now >= start && now < end)
       : start > end ? (now >= start || now < end) : false;
     if (!force && !dalamJendela) return { success:false,message:`Di luar jam kirim (${startRaw}-${endRaw}).`,skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
+    // Belum terhubung: jangan klaim baris apa pun. Antrean tetap pending
+    // (attempts tidak naik) dan terkirim setelah QR di-scan.
+    if (!(await ensureBaileys())) return { success:false,message:'WhatsApp belum terhubung — antrean menunggu.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
     let max = Number(await getSetting('wa_max_per_run','20'));
     max = Number.isFinite(max) && max >= 1 ? Math.min(500, Math.trunc(max)) : 20;
     // Batas jadwal dihitung di aplikasi (Asia/Jakarta) dan dikirim sebagai

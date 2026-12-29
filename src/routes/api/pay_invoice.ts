@@ -104,7 +104,7 @@ async function POST(req: Request) {
   // forcePaid=true), kini dikendalikan checkbox dialog Lunasi lewat
   // kirim_kwitansi_wa. Field tidak dikirim (klien lama) = perilaku lama
   // (kirim otomatis). Pembayaran di atas sudah tercatat; kegagalan WA
-  // (gateway nonaktif, nomor kosong, gateway error) TIDAK menggagalkan
+  // (WhatsApp nonaktif/belum terhubung, nomor kosong, error kirim) TIDAK menggagalkan
   // pembayaran — dilaporkan lewat kwitansi_wa='gagal' + pesan, supaya UI
   // bisa menampilkan toast peringatan yang jelas.
   const kirimKwitansi = b.kirim_kwitansi_wa === undefined ? true : !!b.kirim_kwitansi_wa;
@@ -115,7 +115,7 @@ async function POST(req: Request) {
     try {
       if ((await getSetting('wa_enabled','0')) !== '1') {
         kwitansiWa = 'gagal';
-        kwitansiWaPesan = 'gateway WhatsApp nonaktif';
+        kwitansiWaPesan = 'WhatsApp nonaktif';
       } else {
         const sent = await sendInvoiceWhatsApp(invoice,String((me as any).name || ''),true);
         kwitansiWa = sent.ok ? 'terkirim' : 'gagal';
@@ -123,7 +123,7 @@ async function POST(req: Request) {
       }
     } catch (e: any) {
       kwitansiWa = 'gagal';
-      kwitansiWaPesan = e?.message || 'gagal menghubungi gateway WA';
+      kwitansiWaPesan = e?.message || 'gagal mengirim WhatsApp';
     }
     waMsg = kwitansiWa === 'terkirim' ? ` ${kwitansiWaPesan}` : ` Kwitansi WA gagal terkirim: ${kwitansiWaPesan}`;
   }

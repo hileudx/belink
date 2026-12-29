@@ -32,7 +32,7 @@ export default function MassForm({opts,tglDefault,waOn,fields,setFields,preview,
  <div className="space-y-1.5"><Label>Periode</Label><Select value={f.periode} onValueChange={v=>setF({periode:v})}><SelectTrigger aria-label="Periode tagihan"><SelectValue/></SelectTrigger><SelectContent>{opts.map((o:string)=><SelectItem key={o} value={o}>{o}</SelectItem>)}</SelectContent></Select></div>
  <div className="space-y-1.5"><Label htmlFor="m-batas">Jatuh Tempo</Label><Input id="m-batas" type="date" value={f.batas_bayar} onChange={e=>setF({batas_bayar:e.target.value})} required/>{f.batas_bayar?<p className="text-xs text-muted-foreground">Jatuh tempo: {formatTanggal(f.batas_bayar)}</p>:<p className="text-xs text-destructive" role="alert">Jatuh Tempo wajib diisi</p>}</div>
  <div className="space-y-1.5"><Label>Scope Pelanggan</Label><Select value={f.scope} onValueChange={v=>setF({scope:v})}><SelectTrigger aria-label="Scope pelanggan"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="aktif">Aktif saja</SelectItem><SelectItem value="isolir">Isolir saja</SelectItem><SelectItem value="semua">Aktif + Isolir</SelectItem></SelectContent></Select></div>
- <div className="space-y-1.5"><Label>Kirim WA Tagihan</Label><div className="flex h-9 items-center gap-2"><Switch checked={f.wa===1} onCheckedChange={v=>setF({wa:v?1:0})} aria-label="Antrekan WA tagihan"/><span className="text-sm text-muted-foreground">Antrekan WA</span></div>{!waOn?<p className="text-xs text-muted-foreground">Gateway WA nonaktif — pesan tetap masuk antrean dan terkirim setelah WA diaktifkan.</p>:null}</div>
+ <div className="space-y-1.5"><Label>Kirim WA Tagihan</Label><div className="flex h-9 items-center gap-2"><Switch checked={f.wa===1} onCheckedChange={v=>setF({wa:v?1:0})} aria-label="Antrekan WA tagihan"/><span className="text-sm text-muted-foreground">Antrekan WA</span></div>{!waOn?<p className="text-xs text-muted-foreground">WhatsApp nonaktif — pesan tetap masuk antrean dan terkirim setelah WA diaktifkan.</p>:null}</div>
  <div>
    <Button type="button" disabled={!bisaEksekusi} onClick={()=>setConfirmOpen(true)}>{loading?<Loader2 className="animate-spin"/>:null}Buat {stale?'…':count} Tagihan</Button>
    {previewErr?<p className="mt-1 text-xs text-destructive">Pratinjau gagal dimuat. <button type="button" className="underline" onClick={onRetry}>Coba lagi</button></p>
@@ -54,7 +54,7 @@ export default function MassForm({opts,tglDefault,waOn,fields,setFields,preview,
     <div className="flex justify-between gap-4"><dt className="text-muted-foreground">WA tagihan</dt><dd className="font-medium">{f.wa===1?`Diantrekan ke ${waCount} penerima`:'Tidak dikirim'}</dd></div>
    </dl>
    {f.wa===1&&count>waCount?<p className="text-xs text-muted-foreground">{count-waCount} pelanggan tanpa nomor WA valid tidak menerima pesan.</p>:null}
-   {f.wa===1&&!waOn?<p className="text-xs text-muted-foreground">Gateway WA sedang nonaktif — pesan tetap masuk antrean dan terkirim setelah WA diaktifkan.</p>:null}
+   {f.wa===1&&!waOn?<p className="text-xs text-muted-foreground">WhatsApp sedang nonaktif — pesan tetap masuk antrean dan terkirim setelah WA diaktifkan.</p>:null}
    <DialogFooter>
     <Button type="button" variant="outline" disabled={b} onClick={()=>setConfirmOpen(false)}>Batal</Button>
     <Button type="button" disabled={!bisaEksekusi} onClick={execute}>{b?<Loader2 className="animate-spin"/>:null}Ya, Buat {count} Tagihan</Button>

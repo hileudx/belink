@@ -8,7 +8,7 @@ const types: Record<string, string> = { png:'image/png', jpg:'image/jpeg', jpeg:
 // Satu-satunya aset yang boleh diakses tanpa login (dipakai halaman login).
 // Semua file lain di route ini berasal dari data/uploads (kwitansi, foto rumah
 // pelanggan) dan wajib sesi login yang valid. Kwitansi WA dikirim sebagai
-// file gambar ke gateway, bukan sebagai link, jadi pelanggan tidak butuh
+// file gambar ke WhatsApp, bukan sebagai link, jadi pelanggan tidak butuh
 // akses publik ke route ini.
 const PUBLIC_ASSETS = new Set(['app-logo.svg', 'app-logo.webp']);
 

@@ -63,7 +63,7 @@ export function useApiQuery<T = any>(key: QueryKey, url: string, enabled = true,
     enabled,
     refetchInterval: options?.refetchInterval,
     // Polling status (mis. QR WA) berhenti di background agar tab tersembunyi
-    // tidak memanggil gateway terus-menerus.
+    // tidak memanggil server terus-menerus.
     refetchIntervalInBackground: false,
     staleTime: options?.staleTime,
   });

@@ -27,7 +27,6 @@ import { Route as MainUsersRouteImport } from './routes/_main/users'
 import { Route as ApiCronRouteImport } from './routes/api/cron'
 import { Route as ApiCustomersRouteImport } from './routes/api/customers'
 import { Route as ApiDashboardRouteImport } from './routes/api/dashboard'
-import { Route as ApiGowa_qrRouteImport } from './routes/api/gowa_qr'
 import { Route as ApiInv_mass_default_dueRouteImport } from './routes/api/inv_mass_default_due'
 import { Route as ApiInv_mass_generateRouteImport } from './routes/api/inv_mass_generate'
 import { Route as ApiMeRouteImport } from './routes/api/me'
@@ -43,6 +42,7 @@ import { Route as ApiRoutersRouteImport } from './routes/api/routers'
 import { Route as ApiSystemRouteImport } from './routes/api/system'
 import { Route as ApiTopologiRouteImport } from './routes/api/topologi'
 import { Route as ApiUsersRouteImport } from './routes/api/users'
+import { Route as ApiWa_qrRouteImport } from './routes/api/wa_qr'
 import { Route as ApiWa_queue_processRouteImport } from './routes/api/wa_queue_process'
 import { Route as ApiWa_send_invoiceRouteImport } from './routes/api/wa_send_invoice'
 import { Route as ApiWa_send_invoice_bulkRouteImport } from './routes/api/wa_send_invoice_bulk'
@@ -186,11 +186,6 @@ const ApiDashboardRoute = ApiDashboardRouteImport.update({
   path: '/api/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiGowa_qrRoute = ApiGowa_qrRouteImport.update({
-  id: '/api/gowa_qr',
-  path: '/api/gowa_qr',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiInv_mass_default_dueRoute = ApiInv_mass_default_dueRouteImport.update({
   id: '/api/inv_mass_default_due',
   path: '/api/inv_mass_default_due',
@@ -265,6 +260,11 @@ const ApiTopologiRoute = ApiTopologiRouteImport.update({
 const ApiUsersRoute = ApiUsersRouteImport.update({
   id: '/api/users',
   path: '/api/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWa_qrRoute = ApiWa_qrRouteImport.update({
+  id: '/api/wa_qr',
+  path: '/api/wa_qr',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWa_queue_processRoute = ApiWa_queue_processRouteImport.update({
@@ -551,7 +551,6 @@ export interface FileRoutesByFullPath {
   '/api/cron': typeof ApiCronRouteWithChildren
   '/api/customers': typeof ApiCustomersRouteWithChildren
   '/api/dashboard': typeof ApiDashboardRoute
-  '/api/gowa_qr': typeof ApiGowa_qrRoute
   '/api/inv_mass_default_due': typeof ApiInv_mass_default_dueRoute
   '/api/inv_mass_generate': typeof ApiInv_mass_generateRoute
   '/api/me': typeof ApiMeRoute
@@ -567,6 +566,7 @@ export interface FileRoutesByFullPath {
   '/api/system': typeof ApiSystemRoute
   '/api/topologi': typeof ApiTopologiRouteWithChildren
   '/api/users': typeof ApiUsersRouteWithChildren
+  '/api/wa_qr': typeof ApiWa_qrRoute
   '/api/wa_queue_process': typeof ApiWa_queue_processRoute
   '/api/wa_send_invoice': typeof ApiWa_send_invoiceRoute
   '/api/wa_send_invoice_bulk': typeof ApiWa_send_invoice_bulkRoute
@@ -639,7 +639,6 @@ export interface FileRoutesByTo {
   '/api/cron': typeof ApiCronRouteWithChildren
   '/api/customers': typeof ApiCustomersRouteWithChildren
   '/api/dashboard': typeof ApiDashboardRoute
-  '/api/gowa_qr': typeof ApiGowa_qrRoute
   '/api/inv_mass_default_due': typeof ApiInv_mass_default_dueRoute
   '/api/inv_mass_generate': typeof ApiInv_mass_generateRoute
   '/api/me': typeof ApiMeRoute
@@ -655,6 +654,7 @@ export interface FileRoutesByTo {
   '/api/system': typeof ApiSystemRoute
   '/api/topologi': typeof ApiTopologiRouteWithChildren
   '/api/users': typeof ApiUsersRouteWithChildren
+  '/api/wa_qr': typeof ApiWa_qrRoute
   '/api/wa_queue_process': typeof ApiWa_queue_processRoute
   '/api/wa_send_invoice': typeof ApiWa_send_invoiceRoute
   '/api/wa_send_invoice_bulk': typeof ApiWa_send_invoice_bulkRoute
@@ -729,7 +729,6 @@ export interface FileRoutesById {
   '/api/cron': typeof ApiCronRouteWithChildren
   '/api/customers': typeof ApiCustomersRouteWithChildren
   '/api/dashboard': typeof ApiDashboardRoute
-  '/api/gowa_qr': typeof ApiGowa_qrRoute
   '/api/inv_mass_default_due': typeof ApiInv_mass_default_dueRoute
   '/api/inv_mass_generate': typeof ApiInv_mass_generateRoute
   '/api/me': typeof ApiMeRoute
@@ -745,6 +744,7 @@ export interface FileRoutesById {
   '/api/system': typeof ApiSystemRoute
   '/api/topologi': typeof ApiTopologiRouteWithChildren
   '/api/users': typeof ApiUsersRouteWithChildren
+  '/api/wa_qr': typeof ApiWa_qrRoute
   '/api/wa_queue_process': typeof ApiWa_queue_processRoute
   '/api/wa_send_invoice': typeof ApiWa_send_invoiceRoute
   '/api/wa_send_invoice_bulk': typeof ApiWa_send_invoice_bulkRoute
@@ -819,7 +819,6 @@ export interface FileRouteTypes {
     | '/api/cron'
     | '/api/customers'
     | '/api/dashboard'
-    | '/api/gowa_qr'
     | '/api/inv_mass_default_due'
     | '/api/inv_mass_generate'
     | '/api/me'
@@ -835,6 +834,7 @@ export interface FileRouteTypes {
     | '/api/system'
     | '/api/topologi'
     | '/api/users'
+    | '/api/wa_qr'
     | '/api/wa_queue_process'
     | '/api/wa_send_invoice'
     | '/api/wa_send_invoice_bulk'
@@ -907,7 +907,6 @@ export interface FileRouteTypes {
     | '/api/cron'
     | '/api/customers'
     | '/api/dashboard'
-    | '/api/gowa_qr'
     | '/api/inv_mass_default_due'
     | '/api/inv_mass_generate'
     | '/api/me'
@@ -923,6 +922,7 @@ export interface FileRouteTypes {
     | '/api/system'
     | '/api/topologi'
     | '/api/users'
+    | '/api/wa_qr'
     | '/api/wa_queue_process'
     | '/api/wa_send_invoice'
     | '/api/wa_send_invoice_bulk'
@@ -996,7 +996,6 @@ export interface FileRouteTypes {
     | '/api/cron'
     | '/api/customers'
     | '/api/dashboard'
-    | '/api/gowa_qr'
     | '/api/inv_mass_default_due'
     | '/api/inv_mass_generate'
     | '/api/me'
@@ -1012,6 +1011,7 @@ export interface FileRouteTypes {
     | '/api/system'
     | '/api/topologi'
     | '/api/users'
+    | '/api/wa_qr'
     | '/api/wa_queue_process'
     | '/api/wa_send_invoice'
     | '/api/wa_send_invoice_bulk'
@@ -1074,7 +1074,6 @@ export interface RootRouteChildren {
   ApiCronRoute: typeof ApiCronRouteWithChildren
   ApiCustomersRoute: typeof ApiCustomersRouteWithChildren
   ApiDashboardRoute: typeof ApiDashboardRoute
-  ApiGowa_qrRoute: typeof ApiGowa_qrRoute
   ApiInv_mass_default_dueRoute: typeof ApiInv_mass_default_dueRoute
   ApiInv_mass_generateRoute: typeof ApiInv_mass_generateRoute
   ApiMeRoute: typeof ApiMeRoute
@@ -1090,6 +1089,7 @@ export interface RootRouteChildren {
   ApiSystemRoute: typeof ApiSystemRoute
   ApiTopologiRoute: typeof ApiTopologiRouteWithChildren
   ApiUsersRoute: typeof ApiUsersRouteWithChildren
+  ApiWa_qrRoute: typeof ApiWa_qrRoute
   ApiWa_queue_processRoute: typeof ApiWa_queue_processRoute
   ApiWa_send_invoiceRoute: typeof ApiWa_send_invoiceRoute
   ApiWa_send_invoice_bulkRoute: typeof ApiWa_send_invoice_bulkRoute
@@ -1248,13 +1248,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/gowa_qr': {
-      id: '/api/gowa_qr'
-      path: '/api/gowa_qr'
-      fullPath: '/api/gowa_qr'
-      preLoaderRoute: typeof ApiGowa_qrRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/inv_mass_default_due': {
       id: '/api/inv_mass_default_due'
       path: '/api/inv_mass_default_due'
@@ -1358,6 +1351,13 @@ declare module '@tanstack/react-router' {
       path: '/api/users'
       fullPath: '/api/users'
       preLoaderRoute: typeof ApiUsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/wa_qr': {
+      id: '/api/wa_qr'
+      path: '/api/wa_qr'
+      fullPath: '/api/wa_qr'
+      preLoaderRoute: typeof ApiWa_qrRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/wa_queue_process': {
@@ -1891,7 +1891,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronRoute: ApiCronRouteWithChildren,
   ApiCustomersRoute: ApiCustomersRouteWithChildren,
   ApiDashboardRoute: ApiDashboardRoute,
-  ApiGowa_qrRoute: ApiGowa_qrRoute,
   ApiInv_mass_default_dueRoute: ApiInv_mass_default_dueRoute,
   ApiInv_mass_generateRoute: ApiInv_mass_generateRoute,
   ApiMeRoute: ApiMeRoute,
@@ -1907,6 +1906,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSystemRoute: ApiSystemRoute,
   ApiTopologiRoute: ApiTopologiRouteWithChildren,
   ApiUsersRoute: ApiUsersRouteWithChildren,
+  ApiWa_qrRoute: ApiWa_qrRoute,
   ApiWa_queue_processRoute: ApiWa_queue_processRoute,
   ApiWa_send_invoiceRoute: ApiWa_send_invoiceRoute,
   ApiWa_send_invoice_bulkRoute: ApiWa_send_invoice_bulkRoute,

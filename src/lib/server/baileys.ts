@@ -6,7 +6,10 @@
 // Belink satu instance (PM2 fork 1) agar tidak ada dua socket berebut sesi.
 //
 // BELINK_WA_BAILEYS_MOCK=1 hanya untuk uji lokal: QR contoh dan kirim
-// pura-pura tanpa menyentuh jaringan WhatsApp. Jangan set di produksi.
+// pura-pura tanpa menyentuh jaringan WhatsApp. Nilai 'offline' meniru
+// keadaan belum terhubung (QR tampil, kirim gagal, antrean menunggu),
+// 'connected' meniru sudah terhubung untuk screenshot uji lokal.
+// Jangan set di produksi.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -37,7 +40,7 @@ if (!g[globalKey]) {
 const rt: BaileysRuntime = g[globalKey];
 
 export function baileysMock(): boolean {
-  return process.env.BELINK_WA_BAILEYS_MOCK === '1';
+  return ['1','offline','connected'].includes(process.env.BELINK_WA_BAILEYS_MOCK || '');
 }
 
 export function baileysAuthDir(): string {
@@ -87,11 +90,19 @@ export async function startBaileys(): Promise<void> {
   rt.wantConnected = true;
   if (rt.sock || rt.starting) return rt.starting ?? undefined;
   if (baileysMock()) {
+    if (process.env.BELINK_WA_BAILEYS_MOCK === 'connected') {
+      rt.state = 'open'; rt.qr = ''; rt.qrImage = '';
+      rt.phone = '628123456789';
+      rt.message = `Terhubung sebagai ${rt.phone}`;
+      rt.sock = { mock: true };
+      console.warn('[baileys] MODE MOCK aktif — tidak menyentuh WhatsApp sungguhan.');
+      return;
+    }
     rt.state = 'qr';
     rt.qr = 'belink-mock-qr-uji-lokal-bukan-qr-whatsapp';
     rt.qrImage = '';
     rt.message = 'Pindai QR dengan WhatsApp > Perangkat Tertaut';
-    rt.sock = { mock: true };
+    rt.sock = process.env.BELINK_WA_BAILEYS_MOCK === 'offline' ? null : { mock: true };
     console.warn('[baileys] MODE MOCK aktif — tidak menyentuh WhatsApp sungguhan.');
     return;
   }
@@ -194,7 +205,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 
 export async function sendBaileysText(phone: string, message: string): Promise<{ ok: boolean; message: string }> {
   if (baileysMock()) {
-    if (!rt.sock) return { ok: false, message: 'Baileys mock belum dimulai.' };
+    if (!rt.sock) return { ok: false, message: 'WhatsApp belum terhubung.' };
     return { ok: true, message: 'Terkirim via Baileys (mock uji lokal).' };
   }
   if (!baileysConnected()) return { ok: false, message: 'Baileys belum terhubung.' };
@@ -207,7 +218,7 @@ export async function sendBaileysText(phone: string, message: string): Promise<{
 
 export async function sendBaileysImage(phone: string, caption: string, imagePath: string): Promise<{ ok: boolean; message: string }> {
   if (baileysMock()) {
-    if (!rt.sock) return { ok: false, message: 'Baileys mock belum dimulai.' };
+    if (!rt.sock) return { ok: false, message: 'WhatsApp belum terhubung.' };
     return { ok: true, message: 'Kwitansi gambar terkirim via Baileys (mock uji lokal).' };
   }
   if (!baileysConnected()) return { ok: false, message: 'Baileys belum terhubung.' };

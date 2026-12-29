@@ -89,18 +89,18 @@ export function labelMetode(v: unknown): string {
 }
 
 /**
- * Pesan mentah dari gateway WA / jaringan (mis. "fetch failed") diterjemahkan
+ * Pesan mentah WhatsApp / jaringan (mis. "fetch failed") diterjemahkan
  * ke Bahasa Indonesia. Pesan lain yang sudah jelas dibiarkan apa adanya.
  */
-export function labelPesanGateway(v: unknown): string {
+export function labelPesanWa(v: unknown): string {
   const s = String(v ?? '').trim();
   if (!s) return '';
   const lower = s.toLowerCase();
   if (lower.includes('fetch failed') || lower.includes('econnrefused') || lower.includes('enotfound') || lower.includes('network')) {
-    return 'Gateway tidak dapat dihubungi. Periksa Base URL dan pastikan gateway berjalan.';
+    return 'WhatsApp tidak dapat dihubungi. Periksa koneksi internet server.';
   }
   if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('aborted') || lower.includes('etimedout')) {
-    return 'Gateway tidak merespons (timeout). Periksa Base URL dan koneksi gateway.';
+    return 'WhatsApp tidak merespons (timeout). Periksa koneksi internet server.';
   }
   if (lower === 'unknown') return 'Status tidak diketahui.';
   return s;
