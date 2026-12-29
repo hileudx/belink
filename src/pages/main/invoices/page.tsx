@@ -107,10 +107,9 @@ function Inner(){
   {err?<p className="text-sm text-destructive">{err}</p>:null}
   <form method="get" action="/invoices" onSubmit={(e)=>{e.preventDefault();applyFilters();}} className="flex flex-wrap items-end gap-2">
    {filter?<input type="hidden" name="filter" value={filter}/>:null}
-   <div className="min-w-[200px] flex-1 space-y-1"><Label htmlFor="inv-q">Cari</Label><Input id="inv-q" name="q" value={qInput} onChange={(e:any)=>search.onChange(e.target.value)} placeholder="Nama / nomor tagihan / no. WA"/></div>
+   <div className="min-w-[200px] flex-1 space-y-1"><Label htmlFor="inv-q">Cari</Label><Input type="search" id="inv-q" name="q" value={qInput} onChange={(e:any)=>search.onChange(e.target.value)} placeholder="Nama / nomor tagihan / no. WA"/></div>
    <div className="space-y-1 w-[170px]"><Label htmlFor="inv-periode">Periode</Label><select id="inv-periode" name="periode" value={periode} onChange={(e:any)=>applyFilters(e.target.value)} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Semua periode</option>{periodes.map((pp:any)=><option key={pp} value={pp}>{pp}</option>)}</select></div>
    {canView?<Button type="button" size="sm" variant="outline" asChild title="Unduh CSV semua tagihan sesuai filter/kategori/pencarian aktif"><a href={exportHref} download><Download className="h-4 w-4"/>Ekspor CSV</a></Button>:null}
-   {(q||periode)?<a className="text-sm underline" onClick={search.cancel} href={filter?`/invoices?filter=${filter}`:'/invoices'}>Reset</a>:null}
   </form>
   {canWa&&selectedRows.length>0?<div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/50 px-3 py-2" role="region" aria-label="Aksi bulk tagihan">
     <span className="text-sm font-medium">{selectedRows.length} tagihan dipilih</span>

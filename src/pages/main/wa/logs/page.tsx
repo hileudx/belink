@@ -84,7 +84,7 @@ function Inner() {
       {err ? <p className="text-sm text-destructive">{err}</p> : null}
       <form method="get" action="/wa" onSubmit={(e) => { e.preventDefault(); applyFilters(); }} className="flex flex-wrap items-end gap-2">
         <input type="hidden" name="tab" value="log" />
-        <div className="min-w-[200px] flex-1 space-y-1"><Label htmlFor="walog-q">Cari</Label><Input id="walog-q" name="q" value={qInput} onChange={(e: any) => search.onChange(e.target.value)} placeholder="Nama pelanggan / nomor WA" /></div>
+        <div className="min-w-[200px] flex-1 space-y-1"><Label htmlFor="walog-q">Cari</Label><Input type="search" id="walog-q" name="q" value={qInput} onChange={(e: any) => search.onChange(e.target.value)} placeholder="Nama pelanggan / nomor WA" /></div>
         <div className="w-[160px] space-y-1"><Label htmlFor="walog-status">Status</Label>
           <select id="walog-status" name="status" value={status} onChange={(e) => applyFilters({ status: e.target.value })} className={selectCls}>
             <option value="">Semua status</option><option value="terkirim">Terkirim</option><option value="gagal">Gagal</option>
@@ -93,7 +93,6 @@ function Inner() {
           <select id="walog-tipe" name="tipe" value={tipe} onChange={(e) => applyFilters({ tipe: e.target.value })} className={selectCls}>
             {TIPE_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
           </select></div>
-        {adaFilter ? <a className="text-sm underline" onClick={search.cancel} href="/wa?tab=log">Reset</a> : null}
       </form>
       <Card>
         <CardHeader><CardTitle>Log WA</CardTitle></CardHeader>
