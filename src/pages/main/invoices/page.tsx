@@ -146,7 +146,7 @@ function Inner(){
   <Dialog open={confirmBulk} onOpenChange={(o:boolean)=>{ if(!bulkBusy) setConfirmBulk(o); }}>
    <DialogContent>
     <DialogHeader><DialogTitle>Kirim WA ke {selectedRows.length} Penerima?</DialogTitle>
-    <DialogDescription>Pesan tagihan akan diantrekan ke nomor WA berikut. Bila gateway WA nonaktif, pesan tetap masuk antrean dan terkirim setelah WA diaktifkan. Tagihan yang sudah lunas, tanpa nomor valid, atau sudah antre akan dilewati dan dilaporkan.</DialogDescription></DialogHeader>
+    <DialogDescription>Pesan tagihan akan diantrekan ke nomor WA berikut. Bila WhatsApp nonaktif, pesan tetap masuk antrean dan terkirim setelah WA diaktifkan. Tagihan yang sudah lunas, tanpa nomor valid, atau sudah antre akan dilewati dan dilaporkan.</DialogDescription></DialogHeader>
     <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
      {selectedRows.slice(0,10).map((r:any)=>(<li key={r.id} className="flex justify-between gap-4"><span className="font-medium">{r.cname}</span><span className="font-mono text-xs text-muted-foreground">{r.whatsapp||'tanpa nomor'} • {r.nomor_tagihan}</span></li>))}
      {selectedRows.length>10?<li className="text-xs text-muted-foreground">…dan {selectedRows.length-10} penerima lainnya</li>:null}

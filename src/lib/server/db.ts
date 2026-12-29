@@ -380,7 +380,7 @@ async function txRunInner<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
       await client.query('COMMIT');
       return out;
     } catch (e) {
-      await client.query('ROLLBACK').catch(() => {});
+      await client.query('ROLLBACK').catch((e: any) => warnInit('setting WA lama dibersihkan', e, 'Setting WA lama mungkin masih tersimpan, tidak dipakai lagi.'));
       throw e;
     } finally {
       client.release();
@@ -408,7 +408,7 @@ async function txRunInner<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     await tx0.commit();
     return out;
   } catch (e) {
-    await tx0.rollback().catch(() => {});
+    await tx0.rollback().catch((e: any) => warnInit('setting WA lama dibersihkan', e, 'Setting WA lama mungkin masih tersimpan, tidak dipakai lagi.'));
     throw e;
   }
 }
@@ -424,16 +424,11 @@ export async function saveSetting(key: string, value: string) {
 
 export const defaultSettings: Record<string, string> = {
   wa_enabled: '0',
-  wa_mode: 'gowa',
-  wa_api_url: 'http://127.0.0.1:3000',
-  wa_api_token: '',
-  wa_device_id: '',
   wa_delay_detik: '15',
   wa_jitter_detik: '10',
   wa_max_per_run: '20',
   wa_jam_mulai: '07:00',
   wa_jam_selesai: '21:00',
-  wa_public_base: '',
   wa_kwitansi_image: '1',
 };
 
@@ -560,6 +555,7 @@ async function initDb() {
       await queryExec('INSERT INTO settings (kunci,nilai) VALUES (?,?) ON CONFLICT(kunci) DO NOTHING', [k, v], true)
         .catch((e: any) => warnInit(`setting default ${k} disimpan`, e, 'Nilai default setting ini mungkin kosong.'));
     }
+    await queryExec("DELETE FROM settings WHERE kunci IN ('wa_mode','wa_api_url','wa_api_token','wa_device_id','wa_public_base')", [], true).catch((e: any) => warnInit('setting WA lama dibersihkan', e, 'Setting WA lama mungkin masih tersimpan, tidak dipakai lagi.'));
     return;
   }
 
@@ -712,6 +708,8 @@ async function initDb() {
   for (const [k, v] of Object.entries(defaultSettings)) {
     await queryExec('INSERT OR IGNORE INTO settings (kunci,nilai) VALUES (?,?)', [k, v], true);
   }
+  // Setting WA lama yang sudah tidak dipakai dibersihkan.
+  await queryExec("DELETE FROM settings WHERE kunci IN ('wa_mode','wa_api_url','wa_api_token','wa_device_id','wa_public_base')", [], true).catch((e: any) => warnInit('setting WA lama dibersihkan', e, 'Setting WA lama mungkin masih tersimpan, tidak dipakai lagi.'));
 }
 
 export async function ensureDb(duringReplace = false) {

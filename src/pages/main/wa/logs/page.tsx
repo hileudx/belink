@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import Pagination from '@/components/shared/Pagination';
 import CustomerNameLink from '@/components/shared/CustomerNameLink';
-import { labelPesanGateway, labelStatusWa, labelTipeWa } from '@/lib/client/labels';
+import { labelPesanWa, labelStatusWa, labelTipeWa } from '@/lib/client/labels';
 import { formatTanggalWaktu } from '@/lib/client/format';
 import { MobileCard, MobileCards, MobileMeta } from '@/components/shared/ui';
 import { useDebouncedSearch } from '@/lib/client/useDebouncedSearch';
@@ -100,7 +100,7 @@ function Inner() {
         <CardHeader><CardTitle>Log WA</CardTitle></CardHeader>
         <CardContent>
           {!d && !err ? <p className="text-sm text-muted-foreground">Memuat…</p> : logs.length === 0 ? <p className="text-sm text-muted-foreground">{adaFilter ? 'Tidak ada log yang cocok dengan filter/pencarian ini.' : 'Belum ada log.'}</p> : (
-            <><MobileCards>{logs.map((r:any)=>(<MobileCard key={r.id} title={r.nama_pelanggan?<CustomerNameLink id={r.customer_id} name={r.nama_pelanggan}/>:labelTipeWa(r.tipe)} subtitle={<span className="font-mono text-[13px]">{r.target||'-'} • {formatTanggalWaktu(r.created_at)}</span>} badge={r.status==='terkirim'?<Badge>Terkirim</Badge>:<Badge variant="destructive">{labelStatusWa(r.status)}</Badge>} actions={r.status==='terkirim'?null:<Button type="button" variant="outline" title="Kirim ulang pesan yang gagal ini" disabled={pending!==null} onClick={()=>resend(r)}><RotateCcw className="mr-1.5 h-4 w-4"/>{pending===r.id?'Mengirim…':'Kirim ulang'}</Button>}><p className="mt-2 line-clamp-3 text-sm">{r.pesan}</p>{r.respon?<p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{labelPesanGateway(r.respon)}</p>:null}<MobileMeta items={[['Tipe',labelTipeWa(r.tipe)]]}/></MobileCard>))}</MobileCards><div className="hidden overflow-x-auto md:block"><Table>
+            <><MobileCards>{logs.map((r:any)=>(<MobileCard key={r.id} title={r.nama_pelanggan?<CustomerNameLink id={r.customer_id} name={r.nama_pelanggan}/>:labelTipeWa(r.tipe)} subtitle={<span className="font-mono text-[13px]">{r.target||'-'} • {formatTanggalWaktu(r.created_at)}</span>} badge={r.status==='terkirim'?<Badge>Terkirim</Badge>:<Badge variant="destructive">{labelStatusWa(r.status)}</Badge>} actions={r.status==='terkirim'?null:<Button type="button" variant="outline" title="Kirim ulang pesan yang gagal ini" disabled={pending!==null} onClick={()=>resend(r)}><RotateCcw className="mr-1.5 h-4 w-4"/>{pending===r.id?'Mengirim…':'Kirim ulang'}</Button>}><p className="mt-2 line-clamp-3 text-sm">{r.pesan}</p>{r.respon?<p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{labelPesanWa(r.respon)}</p>:null}<MobileMeta items={[['Tipe',labelTipeWa(r.tipe)]]}/></MobileCard>))}</MobileCards><div className="hidden overflow-x-auto md:block"><Table>
               <TableHeader><TableRow><TableHead>Waktu</TableHead><TableHead>Tipe</TableHead><TableHead>Pelanggan</TableHead><TableHead>Tujuan</TableHead><TableHead>Status</TableHead><TableHead>Pesan</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
               <TableBody>
                 {logs.map((r: any) => (
@@ -110,7 +110,7 @@ function Inner() {
                     <TableCell>{r.nama_pelanggan?<CustomerNameLink id={r.customer_id} name={r.nama_pelanggan}/>:'-'}</TableCell>
                     <TableCell className="font-mono text-xs">{r.target || '-'}</TableCell>
                     <TableCell>{r.status === 'terkirim' ? <Badge>Terkirim</Badge> : <Badge variant="destructive">{labelStatusWa(r.status)}</Badge>}</TableCell>
-                    <TableCell className="max-w-md"><div className="line-clamp-2 text-xs">{r.pesan}</div>{r.respon ? <div className="line-clamp-1 text-xs text-muted-foreground">{labelPesanGateway(r.respon)}</div> : null}</TableCell>
+                    <TableCell className="max-w-md"><div className="line-clamp-2 text-xs">{r.pesan}</div>{r.respon ? <div className="line-clamp-1 text-xs text-muted-foreground">{labelPesanWa(r.respon)}</div> : null}</TableCell>
                     <TableCell>{r.status === 'terkirim' ? <span className="text-xs text-muted-foreground">—</span> : <Button type="button" size="sm" variant="outline" title="Kirim ulang pesan yang gagal ini" disabled={pending !== null} onClick={() => resend(r)}><RotateCcw className="mr-1.5 h-3.5 w-3.5" />{pending === r.id ? 'Mengirim…' : 'Kirim ulang'}</Button>}</TableCell>
                   </TableRow>
                 ))}

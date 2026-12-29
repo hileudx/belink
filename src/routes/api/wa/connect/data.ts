@@ -1,21 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { getSetting } from '@/lib/server/db';
 import { json, requireCap } from '@/lib/server/auth';
-import { waGatewayStatus } from '@/lib/server/wa';
+import { waStatus } from '@/lib/server/wa';
 
 async function GET(req: Request) {
   const u = await requireCap(req, 'wa.connect');
   if (u instanceof Response) return u;
-  const status = await waGatewayStatus();
+  const status = await waStatus();
   return json({
     success: true,
-    mode: status.mode,
-    initial: {
-      base: await getSetting('wa_api_url', ''),
-      device: await getSetting('wa_device_id', ''),
-      // Hanya ringkasan status; payload mentah gateway tidak diteruskan.
-      gateway: { ok: status.ok, connected: status.connected, message: status.message, qr_image_url: (status as any).qr_image_url || '', phone: (status as any).phone || '' },
-    },
+    initial: { ok: status.ok, connected: status.connected, message: status.message, qr_image_url: status.qr_image_url || '', phone: status.phone || '' },
   });
 }
 

@@ -7,7 +7,7 @@ import { normalizeWaPhone, queueInvoiceWhatsApp } from '@/lib/server/wa';
 // - Capability wa.send (sama dengan kirim per tagihan).
 // - Maks 100 tagihan per permintaan; ID didedupe di server.
 // - Pesan DIANTREKAN ke wa_queue (bukan kirim sinkron beruntun), termasuk
-//   saat gateway WA nonaktif — terkirim setelah WA diaktifkan.
+//   saat WhatsApp nonaktif — terkirim setelah WA diaktifkan.
 // - Yang sudah lunas / tanpa nomor / nomor duplikat dalam satu permintaan /
 //   sudah antre dilewati dan dilaporkan per tagihan.
 const MAX_BULK = 100;
@@ -58,7 +58,7 @@ async function POST(req: Request) {
 
   const waOn = (await getSetting('wa_enabled', '0')) === '1';
   let message = `Bulk WA tagihan: ${queued} diantrekan, ${skipped} dilewati${failed ? `, ${failed} gagal` : ''}.`;
-  if (queued && !waOn) message += ' Gateway WA nonaktif — pesan terkirim setelah WA diaktifkan.';
+  if (queued && !waOn) message += ' WhatsApp nonaktif — pesan terkirim setelah WA diaktifkan.';
   return json({ success: true, message, queued, skipped, failed, waOn, details });
 }
 

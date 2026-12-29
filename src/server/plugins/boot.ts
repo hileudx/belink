@@ -12,12 +12,12 @@ export default definePlugin((nitroApp) => {
   startCronScheduler()
   // Fire-and-forget agar router yang tidak terjangkau tidak menahan startup.
   void sweepRemoteNatOnStartup().catch(() => {})
-  // Baileys langsung: sambungkan lagi sesi tersimpan saat server start,
-  // hanya bila mode Baileys dipilih dan gateway WA aktif.
+  // Baileys: sambungkan lagi sesi tersimpan saat server start bila
+  // WhatsApp aktif. Restart tidak perlu scan QR ulang.
   void (async () => {
-    if ((await getSetting('wa_mode', 'gowa')) === 'baileys' && (await getSetting('wa_enabled', '0')) === '1') {
+    if ((await getSetting('wa_enabled', '0')) === '1') {
       await startBaileys()
-      console.log('[belink] Baileys dimulai (mode WA langsung)')
+      console.log('[belink] Baileys dimulai')
     }
   })().catch((e) => console.error('[belink] Baileys gagal dimulai', e?.message || e))
   console.log('[belink] cron scheduler + sweep NAT remote dimulai')

@@ -68,7 +68,7 @@ async function POST(req: Request) {
     created++;
     if (!wantWA) continue;
     const phone = phoneNormalize(String(c.whatsapp || ''));
-    // Gateway WA nonaktif TIDAK membatalkan antrean: pesan tetap masuk
+    // WhatsApp nonaktif TIDAK membatalkan antrean: pesan tetap masuk
     // wa_queue dan terkirim setelah WA diaktifkan.
     if (!phone) { waSkip++; continue; }
     // Renderer bersama ({{nama}} dan {nama} sama), template kosong -> default,
@@ -86,7 +86,7 @@ async function POST(req: Request) {
     } catch { waFailed++; }
   }
   let waInfo = '';
-  if (wantWA) waInfo = `, WA diantrekan: ${waQueued} (lewati ${waSkip})${waFailed ? `, gagal diantrekan: ${waFailed}` : ''}` + (waEnabled ? '' : ' — gateway WA nonaktif, pesan terkirim setelah WA diaktifkan');
+  if (wantWA) waInfo = `, WA diantrekan: ${waQueued} (lewati ${waSkip})${waFailed ? `, gagal diantrekan: ${waFailed}` : ''}` + (waEnabled ? '' : ' — WhatsApp nonaktif, pesan terkirim setelah WA diaktifkan');
   else waInfo = ', WA tidak diantrekan';
   const skipped = skippedNoPackage.length + skippedBadPrice.length;
   let skipInfo = '';
