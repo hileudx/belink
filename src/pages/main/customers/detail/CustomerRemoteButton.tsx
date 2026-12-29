@@ -1,7 +1,7 @@
 import { apiFetch } from '@/lib/client/api';
 import * as React from 'react';
 import { toast } from 'sonner';
-import { MonitorSmartphone } from 'lucide-react';
+import { MonitorSmartphone, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export default function CustomerRemoteButton({ row }: any) {
@@ -26,6 +26,6 @@ export default function CustomerRemoteButton({ row }: any) {
     } catch { toast.error('Gagal menghubungi server'); }
   }
   return (
-    <div className="flex items-center gap-1.5"><Button type="button" variant="outline" size="sm" className="shrink-0" title="Remote modem pelanggan" onClick={remote} disabled={pendingRemote}><MonitorSmartphone className="mr-1.5 h-3.5 w-3.5" />{pendingRemote ? 'Menghubungkan…' : 'Remote Pelanggan'}</Button>{activeRouter ? <Button type="button" variant="ghost" size="sm" className="shrink-0" title="Selesai remote: lepas lock dan matikan rule NAT" onClick={release}>Selesai Remote</Button> : null}</div>
+    <div className="col-span-3 grid grid-cols-2 gap-2 md:mr-auto md:flex md:items-center"><Button type="button" size="sm" className={(activeRouter ? '' : 'col-span-2 md:col-span-1 ') + 'min-w-0 px-1.5 text-xs md:px-4 md:text-sm'} title="Remote modem pelanggan" onClick={remote} disabled={pendingRemote}><MonitorSmartphone className="h-3.5 w-3.5 shrink-0 md:h-4 md:w-4" /><span className="truncate">{pendingRemote ? 'Menghubungkan…' : 'Remote Pelanggan'}</span></Button>{activeRouter ? <Button type="button" variant="outline" size="sm" className="min-w-0 px-1.5 text-xs md:px-4 md:text-sm" title="Selesai remote: lepas lock dan matikan rule NAT" onClick={release}><Square className="h-3.5 w-3.5 shrink-0" /><span className="truncate">Selesai Remote</span></Button> : null}</div>
   );
 }
