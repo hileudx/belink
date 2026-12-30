@@ -10,8 +10,8 @@ async function GET(req: Request) {
   // pengelola (dipakai form edit); penonton cukup nama/username/role.
   const rows = await queryAll(
     canManage
-      ? 'SELECT id, username, name, role, permissions FROM users ORDER BY name ASC, id ASC'
-      : 'SELECT id, username, name, role FROM users ORDER BY name ASC, id ASC'
+      ? 'SELECT id, username, name, role, permissions, is_active FROM users ORDER BY name ASC, id ASC'
+      : 'SELECT id, username, name, role, is_active FROM users ORDER BY name ASC, id ASC'
   );
   return json({ success: true, rows, meId: me.id, canManage });
 }

@@ -9,6 +9,7 @@ import { applyPppoeEnsure, applyPppoeMigrate, enqueueSyncJob, encryptSyncPasswor
 import { enqueueWa, renderWa, waTemplate } from '@/lib/server/wa';
 import { customerFilter } from '@/lib/server/customer-filter';
 import { nowJakarta, pppoeUsernameJakarta } from '@/lib/server/time';
+import { currentUploadsDir } from '@/lib/server/tenant';
 
 const MAX_PHOTO = 5 * 1024 * 1024;
 
@@ -34,7 +35,8 @@ async function savePhoto(file: File | null) {
   // metadata tidak ikut tanpa withMetadata(). Nama file dari CSPRNG.
   const out = await sharp(buf, { animated: false }).rotate().webp({ quality: 85 }).toBuffer();
   const name = `customer-${crypto.randomBytes(16).toString('hex')}.webp`;
-  const dir = path.resolve(process.env.BELINK_DATA_DIR || path.join(process.cwd(), 'data'), 'uploads');
+  // Foto rumah masuk folder uploads tenant aktif (legacy: BELINK_DATA_DIR).
+  const dir = currentUploadsDir();
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, name), out, { mode: 0o600 });
   return `/assets/img/${name}`;

@@ -1,9 +1,12 @@
 // WhatsApp langsung di Belink via Baileys (jalur WhatsApp Web tidak resmi).
 //
 // Sesi (kredensial perangkat tertaut) tersimpan di
-// <BELINK_DATA_DIR>/wa-baileys-auth — folder itu setara login WhatsApp,
-// jangan dibagikan/diupload. Satu proses Belink = satu sesi; jalankan
-// Belink satu instance (PM2 fork 1) agar tidak ada dua socket berebut sesi.
+// <folder data>/wa-baileys-auth — folder itu setara login WhatsApp,
+// jangan dibagikan/diupload. Satu proses Belink = satu sesi per tenant
+// (mode satu tenant: satu sesi seperti sebelumnya); jalankan Belink
+// satu instance (PM2 fork 1) agar tidak ada dua socket berebut sesi
+// yang sama. Runtime/socket/folder auth dipisah per slug tenant:
+// logout atau QR tenant A tidak menyentuh sesi tenant B.
 //
 // BELINK_WA_BAILEYS_MOCK=1 hanya untuk uji lokal: QR contoh dan kirim
 // pura-pura tanpa menyentuh jaringan WhatsApp. Nilai 'offline' meniru
@@ -12,6 +15,7 @@
 // Jangan set di produksi.
 import fs from 'node:fs';
 import path from 'node:path';
+import { currentDataDir, currentScope, runWithScope, scopeKey, tenantScopes, type TenantScope } from './tenant.ts';
 
 export type BaileysState = 'disconnected' | 'connecting' | 'qr' | 'open' | 'logged_out';
 
@@ -28,65 +32,82 @@ type BaileysRuntime = {
   starting: Promise<void> | null;
 };
 
-const globalKey = '__belinkBaileysRuntime';
+// Map runtime per scope di globalThis (bundle produksi memuat modul
+// ini dalam beberapa salinan; semua salinan harus melihat socket yang
+// sama per tenant, bukan socket masing-masing).
+const globalKey = '__belinkBaileysRuntimes';
 const g = globalThis as any;
-if (!g[globalKey]) {
-  g[globalKey] = {
-    sock: null, state: 'disconnected', qr: '', qrImage: '', phone: '',
-    message: 'Belum terhubung', wantConnected: false,
-    reconnectTimer: null, reconnectDelayMs: 3000, starting: null,
-  } satisfies BaileysRuntime;
+if (!g[globalKey]) g[globalKey] = new Map<string, BaileysRuntime>();
+const runtimes: Map<string, BaileysRuntime> = g[globalKey];
+
+function rtFor(scope: TenantScope): BaileysRuntime {
+  const key = scopeKey(scope);
+  let runtime = runtimes.get(key);
+  if (!runtime) {
+    runtime = {
+      sock: null, state: 'disconnected', qr: '', qrImage: '', phone: '',
+      message: 'Belum terhubung', wantConnected: false,
+      reconnectTimer: null, reconnectDelayMs: 3000, starting: null,
+    };
+    runtimes.set(key, runtime);
+  }
+  return runtime;
 }
-const rt: BaileysRuntime = g[globalKey];
 
 export function baileysMock(): boolean {
   return ['1','offline','connected'].includes(process.env.BELINK_WA_BAILEYS_MOCK || '');
 }
 
 export function baileysAuthDir(): string {
-  const dataDir = path.resolve(process.env.BELINK_DATA_DIR || path.join(process.cwd(), 'data'));
-  return path.join(dataDir, 'wa-baileys-auth');
+  return path.join(currentDataDir(), 'wa-baileys-auth');
 }
 
-async function qrToImage(qr: string): Promise<string> {
+async function qrToImage(runtime: BaileysRuntime, qr: string): Promise<string> {
   if (!qr) return '';
-  if (rt.qrImage && rt.qr === qr) return rt.qrImage;
+  if (runtime.qrImage && runtime.qr === qr) return runtime.qrImage;
   const QRCode = (await import('qrcode')).default;
-  rt.qrImage = await QRCode.toDataURL(qr, { width: 512, margin: 2 });
-  return rt.qrImage;
+  runtime.qrImage = await QRCode.toDataURL(qr, { width: 512, margin: 2 });
+  return runtime.qrImage;
 }
 
 export async function baileysStatus() {
-  const connected = rt.state === 'open';
+  const runtime = rtFor(currentScope());
+  const connected = runtime.state === 'open';
   return {
     ok: connected,
     connected,
-    state: rt.state,
-    phone: rt.phone,
-    message: baileysMock() && rt.state !== 'disconnected'
-      ? `${rt.message} (mock uji lokal)`
-      : rt.message,
-    qr_image_url: !connected && rt.qr ? await qrToImage(rt.qr).catch(() => '') : '',
+    state: runtime.state,
+    phone: runtime.phone,
+    message: baileysMock() && runtime.state !== 'disconnected'
+      ? `${runtime.message} (mock uji lokal)`
+      : runtime.message,
+    qr_image_url: !connected && runtime.qr ? await qrToImage(runtime, runtime.qr).catch(() => '') : '',
   };
 }
 
 export function baileysConnected(): boolean {
-  if (baileysMock()) return !!rt.sock;
-  return rt.state === 'open' && !!rt.sock;
+  const runtime = rtFor(currentScope());
+  if (baileysMock()) return !!runtime.sock;
+  return runtime.state === 'open' && !!runtime.sock;
 }
 
-function scheduleReconnect() {
-  if (!rt.wantConnected || rt.reconnectTimer) return;
-  const delay = rt.reconnectDelayMs;
-  rt.reconnectDelayMs = Math.min(60000, rt.reconnectDelayMs * 2);
-  rt.reconnectTimer = setTimeout(() => {
-    rt.reconnectTimer = null;
-    void startBaileys().catch((e) => console.error('[baileys] reconnect gagal', e?.message || e));
+function scheduleReconnect(scope: TenantScope, runtime: BaileysRuntime) {
+  if (!runtime.wantConnected || runtime.reconnectTimer) return;
+  const delay = runtime.reconnectDelayMs;
+  runtime.reconnectDelayMs = Math.min(60000, runtime.reconnectDelayMs * 2);
+  runtime.reconnectTimer = setTimeout(() => {
+    runtime.reconnectTimer = null;
+    // Timer berjalan di luar request: pasang lagi konteks tenant asal
+    // agar reconnect menyentuh socket/folder auth tenant itu saja.
+    void runWithScope(scope, () => startBaileys())
+      .catch((e) => console.error('[baileys] reconnect gagal', e?.message || e));
   }, delay);
-  rt.reconnectTimer.unref?.();
+  runtime.reconnectTimer.unref?.();
 }
 
 export async function startBaileys(): Promise<void> {
+  const scope = currentScope();
+  const rt = rtFor(scope);
   rt.wantConnected = true;
   if (rt.sock || rt.starting) return rt.starting ?? undefined;
   if (baileysMock()) {
@@ -106,13 +127,13 @@ export async function startBaileys(): Promise<void> {
     console.warn('[baileys] MODE MOCK aktif — tidak menyentuh WhatsApp sungguhan.');
     return;
   }
+  const authDir = baileysAuthDir();
   rt.starting = (async () => {
     rt.state = 'connecting';
     rt.message = 'Menghubungkan ke WhatsApp…';
     const baileys = await import('@whiskeysockets/baileys');
     const makeWASocket = baileys.default;
     const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys as any;
-    const authDir = baileysAuthDir();
     fs.mkdirSync(authDir, { recursive: true, mode: 0o700 });
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
     let version: any;
@@ -142,7 +163,7 @@ export async function startBaileys(): Promise<void> {
         rt.reconnectDelayMs = 3000;
         rt.phone = String(sock.user?.id || '').split(':')[0].split('@')[0];
         rt.message = rt.phone ? `Terhubung sebagai ${rt.phone}` : 'Terhubung';
-        console.log('[baileys] terhubung');
+        console.log(`[baileys] terhubung${scope ? ` (tenant ${scope.slug})` : ''}`);
       }
       if (connection === 'close') {
         const code = Number(lastDisconnect?.error?.output?.statusCode || 0);
@@ -165,7 +186,7 @@ export async function startBaileys(): Promise<void> {
         } else if (rt.wantConnected) {
           rt.state = 'connecting';
           rt.message = 'Koneksi terputus, menyambungkan ulang…';
-          scheduleReconnect();
+          scheduleReconnect(scope, rt);
         } else {
           rt.state = 'disconnected';
           rt.message = 'Belum terhubung';
@@ -177,6 +198,8 @@ export async function startBaileys(): Promise<void> {
 }
 
 export async function stopBaileys(logout = false): Promise<void> {
+  const rt = rtFor(currentScope());
+  const authDir = baileysAuthDir();
   rt.wantConnected = false;
   if (rt.reconnectTimer) { clearTimeout(rt.reconnectTimer); rt.reconnectTimer = null; }
   const sock = rt.sock;
@@ -185,14 +208,20 @@ export async function stopBaileys(logout = false): Promise<void> {
   rt.qrImage = '';
   rt.state = 'disconnected';
   rt.message = 'Belum terhubung';
-  if (!sock || sock.mock) { rt.phone = ''; return; }
+  if (!sock || sock.mock) {
+    rt.phone = '';
+    // Logout tetap menghapus folder sesi tenant ini (juga di mock,
+    // agar isolasi folder auth per tenant bisa diuji).
+    if (logout) fs.rmSync(authDir, { recursive: true, force: true });
+    return;
+  }
   try {
     if (logout) await sock.logout();
     else sock.end(undefined);
   } catch { /* socket sudah mati */ }
   if (logout) {
     rt.phone = '';
-    fs.rmSync(baileysAuthDir(), { recursive: true, force: true });
+    fs.rmSync(authDir, { recursive: true, force: true });
   }
 }
 
@@ -204,6 +233,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 }
 
 export async function sendBaileysText(phone: string, message: string): Promise<{ ok: boolean; message: string }> {
+  const rt = rtFor(currentScope());
   if (baileysMock()) {
     if (!rt.sock) return { ok: false, message: 'WhatsApp belum terhubung.' };
     return { ok: true, message: 'Terkirim via Baileys (mock uji lokal).' };
@@ -217,6 +247,7 @@ export async function sendBaileysText(phone: string, message: string): Promise<{
 }
 
 export async function sendBaileysImage(phone: string, caption: string, imagePath: string): Promise<{ ok: boolean; message: string }> {
+  const rt = rtFor(currentScope());
   if (baileysMock()) {
     if (!rt.sock) return { ok: false, message: 'WhatsApp belum terhubung.' };
     return { ok: true, message: 'Kwitansi gambar terkirim via Baileys (mock uji lokal).' };
@@ -228,4 +259,11 @@ export async function sendBaileysImage(phone: string, caption: string, imagePath
     60000, 'Kirim gambar WA Baileys',
   );
   return { ok: true, message: `Kwitansi gambar terkirim via Baileys${sent?.key?.id ? ` (${sent.key.id})` : ''}.` };
+}
+
+// Shutdown bersih: hentikan socket semua tenant (tanpa logout, sesi
+// tersimpan tetap berlaku saat start lagi). Kegagalan satu tenant
+// tidak menghalangi tenant lain berhenti.
+export async function stopAllBaileys(): Promise<void> {
+  await Promise.allSettled(tenantScopes().map((scope) => runWithScope(scope, () => stopBaileys(false))));
 }

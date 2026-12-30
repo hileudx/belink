@@ -10,3 +10,5 @@ dist/
 *.sqlite-journal
 *.log
 .DS_Store
+tenants.json
+panel.json

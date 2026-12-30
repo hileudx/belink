@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { createClient, type Client } from '@libsql/client';
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
+import { currentTenant, tenantModeEnabled, type Tenant } from './tenant.ts';
 
 type Row = Record<string, any>;
 type SqlParams = Row[string][];
@@ -14,7 +15,16 @@ type SqlParams = Row[string][];
 // route menutup koneksi salinannya saja, salinan cron tetap memegang
 // file DB lama (cron tampak mati, klik manual jalan) sampai restart.
 // Pola sama seperti runtime Baileys dan lock remote.
+//
+// Multi-tenant Opsi A tahap fondasi: runtime DB per tenant (Map slug ->
+// runtime, tetap di globalThis). Tenant aktif dibaca dari konteks
+// AsyncLocalStorage yang dipasang middleware dari domain request
+// (lib/server/tenant.ts). Tanpa BELINK_TENANTS_FILE hanya ada runtime
+// "legacy" dari .env dan perilaku persis seperti sebelumnya. Di mode
+// tenant, query tanpa konteks tenant adalah error keras — tidak pernah
+// diam-diam memakai database tenant lain.
 type DbRuntime = {
+  tenant: Tenant | null;
   usePG: boolean;
   pgPool: pg.Pool | null;
   sqlite: Client | null;
@@ -26,11 +36,29 @@ type DbRuntime = {
   dbInFlight: number;
   dbDrainWaiters: Array<() => void>;
 };
-const rt: DbRuntime = (globalThis as typeof globalThis & { __belinkDbRuntime?: DbRuntime }).__belinkDbRuntime ||= {
-  usePG: false, pgPool: null, sqlite: null, tursoMode: false,
-  inited: false, initPromise: null, dbReplacing: false,
-  dbImportInFlight: false, dbInFlight: 0, dbDrainWaiters: [],
-};
+const runtimes: Map<string, DbRuntime> =
+  (globalThis as typeof globalThis & { __belinkDbRuntimes?: Map<string, DbRuntime> }).__belinkDbRuntimes ||= new Map();
+
+function rt(): DbRuntime {
+  let tenant: Tenant | null = null;
+  if (tenantModeEnabled()) {
+    tenant = currentTenant();
+    if (!tenant) {
+      throw new Error('Konteks tenant kosong: query database di mode multi-tenant harus berjalan di dalam konteks tenant (domain request atau runWithTenant).');
+    }
+  }
+  const key = tenant ? `tenant:${tenant.slug}` : 'legacy';
+  let runtime = runtimes.get(key);
+  if (!runtime) {
+    runtime = {
+      tenant, usePG: false, pgPool: null, sqlite: null, tursoMode: false,
+      inited: false, initPromise: null, dbReplacing: false,
+      dbImportInFlight: false, dbInFlight: 0, dbDrainWaiters: [],
+    };
+    runtimes.set(key, runtime);
+  }
+  return runtime;
+}
 // Gerbang impor: selama dbReplacing, query/transaksi baru ditolak dan
 // impor menunggu operasi yang sudah berjalan (termasuk transaksi cron /
 // pelunasan) selesai sebelum menyentuh file. Penting karena koneksi
@@ -39,23 +67,23 @@ const rt: DbRuntime = (globalThis as typeof globalThis & { __belinkDbRuntime?: D
 // menulis WAL database lama di samping file baru -> database malformed.
 
 function acquireDbSlot(): () => void {
-  if (rt.dbReplacing) throw new Error('Database sedang diganti (impor), coba lagi sebentar.');
-  rt.dbInFlight++;
+  if (rt().dbReplacing) throw new Error('Database sedang diganti (impor), coba lagi sebentar.');
+  rt().dbInFlight++;
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    rt.dbInFlight--;
-    if (rt.dbInFlight === 0) {
-      for (const wake of rt.dbDrainWaiters.splice(0)) wake();
+    rt().dbInFlight--;
+    if (rt().dbInFlight === 0) {
+      for (const wake of rt().dbDrainWaiters.splice(0)) wake();
     }
   };
 }
 
 async function waitDbDrained(timeoutMs: number): Promise<boolean> {
-  if (rt.dbInFlight === 0) return true;
+  if (rt().dbInFlight === 0) return true;
   let timer: ReturnType<typeof setTimeout>;
-  const drained = new Promise<boolean>((resolve) => rt.dbDrainWaiters.push(() => resolve(true)));
+  const drained = new Promise<boolean>((resolve) => rt().dbDrainWaiters.push(() => resolve(true)));
   const timedOut = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), timeoutMs); });
   try {
     return await Promise.race([drained, timedOut]);
@@ -66,8 +94,8 @@ async function waitDbDrained(timeoutMs: number): Promise<boolean> {
 
 function cwd() { return process.cwd(); }
 
-export function isTurso() { return rt.tursoMode; }
-export function isPg() { return rt.usePG; }
+export function isTurso() { return rt().tursoMode; }
+export function isPg() { return rt().usePG; }
 
 function normalizeTursoUrl(raw: string) {
   let s = raw.trim();
@@ -160,34 +188,45 @@ function normalizeRow(row: any): Row {
 }
 
 export async function openDB() {
-  if (rt.sqlite || rt.pgPool) return;
+  if (rt().sqlite || rt().pgPool) return;
+  // Mode tenant: database selalu file SQLite di folder data tenant itu.
+  // Turso/Postgres dari .env hanya untuk mode satu tenant (legacy).
+  const tenant = rt().tenant;
+  if (tenant) {
+    fs.mkdirSync(tenant.dataDir, { recursive: true });
+    rt().sqlite = createClient({ url: 'file:' + path.join(tenant.dataDir, 'belink.sqlite') });
+    rt().tursoMode = false;
+    rt().usePG = false;
+    console.log(`[db] SQLite tenant ${tenant.slug}: belink.sqlite`);
+    return;
+  }
   const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
   const forceSqlite = process.env.BELINK_FORCE_SQLITE === '1';
   if (tursoUrl && !forceSqlite) {
     const token = process.env.TURSO_AUTH_TOKEN;
     if (!token) throw new Error('TURSO_DATABASE_URL disetel tapi TURSO_AUTH_TOKEN kosong');
     const url = normalizeTursoUrl(tursoUrl);
-    rt.sqlite = createClient({ url, authToken: token });
-    rt.tursoMode = true;
-    rt.usePG = false;
+    rt().sqlite = createClient({ url, authToken: token });
+    rt().tursoMode = true;
+    rt().usePG = false;
     // URL Turso tidak dilog utuh (host database tidak perlu tersebar di log).
     console.log('[db] Turso aktif');
     return;
   }
   const dbUrl = !forceSqlite ? (process.env.SUPABASE_DB_URL || process.env.DATABASE_URL || '') : '';
   if (dbUrl) {
-    rt.usePG = true;
-    rt.tursoMode = false;
-    rt.pgPool = new pg.Pool({ connectionString: dbUrl });
+    rt().usePG = true;
+    rt().tursoMode = false;
+    rt().pgPool = new pg.Pool({ connectionString: dbUrl });
     console.log('[db] Postgres aktif');
     return;
   }
   const dataDir = path.resolve(process.env.BELINK_DATA_DIR || path.join(cwd(), 'data'));
   fs.mkdirSync(dataDir, { recursive: true });
   const dbPath = path.join(dataDir, 'belink.sqlite');
-  rt.sqlite = createClient({ url: 'file:' + dbPath });
-  rt.tursoMode = false;
-  rt.usePG = false;
+  rt().sqlite = createClient({ url: 'file:' + dbPath });
+  rt().tursoMode = false;
+  rt().usePG = false;
   // Path DB tidak dilog utuh; cukup nama file untuk diagnosis.
   console.log('[db] SQLite lokal: belink.sqlite');
 }
@@ -202,12 +241,12 @@ export async function queryAll(sqlText: string, params: any[] = [], internal = f
 }
 
 async function queryAllInner(sqlText: string, params: SqlParams = []): Promise<Row[]> {
-  if (rt.usePG && rt.pgPool) {
+  if (rt().usePG && rt().pgPool) {
     const { text, values } = numbered(toPg(sqlText), params);
-    const res = await rt.pgPool.query(text, values);
+    const res = await rt().pgPool!.query(text, values);
     return res.rows.map(normalizeRow);
   }
-  const res = await rt.sqlite!.execute({ sql: toSqlite(sqlText), args: params as any[] });
+  const res = await rt().sqlite!.execute({ sql: toSqlite(sqlText), args: params as any[] });
   return res.rows.map((r: any) => {
     const out: Row = {};
     // libsql returns objects keyed by column names
@@ -231,12 +270,12 @@ export async function queryExec(sqlText: string, params: any[] = [], internal = 
 }
 
 async function queryExecInner(sqlText: string, params: SqlParams = []): Promise<{ lastInsertId: number; changes: number }> {
-  if (rt.usePG && rt.pgPool) {
+  if (rt().usePG && rt().pgPool) {
     let s = toPg(sqlText);
     const isInsert = /^\s*insert\b/i.test(s);
     if (isInsert && !/\breturning\b/i.test(s)) s += ' RETURNING *';
     const { text, values } = numbered(s, params);
-    const res = await rt.pgPool.query(text, values);
+    const res = await rt().pgPool!.query(text, values);
     let lastInsertId = 0;
     if (res.rows && res.rows.length > 0) {
       const row = res.rows[0] as any;
@@ -245,7 +284,7 @@ async function queryExecInner(sqlText: string, params: SqlParams = []): Promise<
     const changes = typeof res.rowCount === 'number' ? res.rowCount : (res.rows?.length || 0);
     return { lastInsertId, changes };
   }
-  const res = await rt.sqlite!.execute({ sql: toSqlite(sqlText), args: params as any[] });
+  const res = await rt().sqlite!.execute({ sql: toSqlite(sqlText), args: params as any[] });
   const lastInsertId = res.lastInsertRowid != null ? Number(res.lastInsertRowid) : 0;
   const changes = Number(res.rowsAffected ?? 0);
   return { lastInsertId, changes };
@@ -260,8 +299,8 @@ export async function txExec(sqls: any[][]): Promise<void> {
 }
 
 async function txExecInner(sqls: SqlParams[]): Promise<void> {
-  if (rt.usePG && rt.pgPool) {
-    const client = await rt.pgPool.connect();
+  if (rt().usePG && rt().pgPool) {
+    const client = await rt().pgPool!.connect();
     try {
       await client.query('BEGIN');
       for (const item of sqls) {
@@ -280,7 +319,7 @@ async function txExecInner(sqls: SqlParams[]): Promise<void> {
     return;
   }
   // libsql transaction
-  const tx = await rt.sqlite!.transaction('write');
+  const tx = await rt().sqlite!.transaction('write');
   try {
     for (const item of sqls) {
       if (!item || item.length === 0) continue;
@@ -303,8 +342,8 @@ export async function txExecResult(sqls: any[][]): Promise<number[]> {
 }
 
 async function txExecResultInner(sqls: SqlParams[]): Promise<number[]> {
-  if (rt.usePG && rt.pgPool) {
-    const client = await rt.pgPool.connect();
+  if (rt().usePG && rt().pgPool) {
+    const client = await rt().pgPool!.connect();
     try {
       await client.query('BEGIN');
       const out: number[] = [];
@@ -324,7 +363,7 @@ async function txExecResultInner(sqls: SqlParams[]): Promise<number[]> {
       client.release();
     }
   }
-  const tx = await rt.sqlite!.transaction('write');
+  const tx = await rt().sqlite!.transaction('write');
   try {
     const out: number[] = [];
     for (const item of sqls) {
@@ -372,8 +411,8 @@ export async function txRun<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
 }
 
 async function txRunInner<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-  if (rt.usePG && rt.pgPool) {
-    const client = await rt.pgPool.connect();
+  if (rt().usePG && rt().pgPool) {
+    const client = await rt().pgPool!.connect();
     try {
       await client.query('BEGIN');
       const queryAll = async (sqlText: string, params: any[] = []): Promise<Row[]> => {
@@ -400,7 +439,7 @@ async function txRunInner<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
       client.release();
     }
   }
-  const tx0 = await rt.sqlite!.transaction('write');
+  const tx0 = await rt().sqlite!.transaction('write');
   try {
     const queryAll = async (sqlText: string, params: any[] = []): Promise<Row[]> => {
       const res = await tx0.execute({ sql: toSqlite(sqlText), args: params as any[] });
@@ -450,6 +489,9 @@ export const defaultSettings: Record<string, string> = {
 // ADMIN_PASSWORD wajib >= 6 karakter bila dipakai seed. ADMIN_USERNAME
 // opsional (default "admin"). Hanya berjalan saat tabel users kosong.
 async function seedAdminIfEmpty() {
+  // Mode tenant: jangan seed dari ADMIN_* .env bersama ke tiap tenant.
+  // Database tenant hasil migrasi sudah punya user-nya sendiri.
+  if (rt().tenant) return;
   const c = await queryOne('SELECT COUNT(*) as c FROM users', [], true);
   if (!c || Number(c.c) !== 0) return;
   const pw = process.env.ADMIN_PASSWORD || '';
@@ -488,7 +530,7 @@ function warnUniqueIndex(name: string, e: any, consequence: string, checkQuery: 
 
 async function initDb() {
   await openDB();
-  if (rt.usePG) {
+  if (rt().usePG) {
     // Mode Postgres: skema inti TIDAK dibuat otomatis (hanya tabel
     // pendukung di bawah yang IF NOT EXISTS). Periksa keberadaan tabel
     // inti dulu dan gagal dengan pesan remediasi yang jelas, bukan error
@@ -514,6 +556,7 @@ async function initDb() {
     await queryExec("ALTER TABLE customers ADD COLUMN IF NOT EXISTS foto_rumah TEXT", [], true).catch((e: any) => warnInit('kolom customers.foto_rumah ditambahkan', e, 'Upload foto rumah bisa gagal sampai kolom ini ada.'));
     await queryExec("ALTER TABLE payments ADD COLUMN IF NOT EXISTS metode TEXT DEFAULT ''", [], true).catch((e: any) => warnInit('kolom payments.metode ditambahkan', e, 'Pencatatan metode pembayaran bisa gagal sampai kolom ini ada.'));
     await queryExec("ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version BIGINT NOT NULL DEFAULT 0", [], true).catch((e: any) => warnInit('kolom users.session_version ditambahkan', e, 'Pencabutan sesi bisa gagal sampai kolom ini ada.'));
+    await queryExec("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active INTEGER NOT NULL DEFAULT 1", [], true).catch((e: any) => warnInit('kolom users.is_active ditambahkan', e, 'Nonaktifkan pengguna bisa gagal sampai kolom ini ada.'));
     await queryExec("ALTER TABLE packages ADD COLUMN IF NOT EXISTS tipe TEXT DEFAULT 'pppoe'", [], true).catch((e: any) => warnInit('kolom packages.tipe ditambahkan', e, 'Pembedaan paket PPPoE/hotspot bisa gagal sampai kolom ini ada.'));
     await queryExec("ALTER TABLE packages ADD COLUMN IF NOT EXISTS durasi TEXT DEFAULT ''", [], true).catch((e: any) => warnInit('kolom packages.durasi ditambahkan', e, 'Paket hotspot berdurasi bisa gagal sampai kolom ini ada.'));
     await queryExec(`CREATE TABLE IF NOT EXISTS hotspot_vouchers (
@@ -583,9 +626,9 @@ async function initDb() {
   // tetapi jangan bergantung pada default itu). Untuk Turso remote
   // pragma per-koneksi tidak dijamin bertahan antar request HTTP, jadi
   // tidak diklaim: integritas di sana bertumpu pada guard aplikasi.
-  if (!rt.tursoMode) {
-    await rt.sqlite!.execute('PRAGMA foreign_keys=ON');
-    const fk = await rt.sqlite!.execute('PRAGMA foreign_keys');
+  if (!rt().tursoMode) {
+    await rt().sqlite!.execute('PRAGMA foreign_keys=ON');
+    const fk = await rt().sqlite!.execute('PRAGMA foreign_keys');
     const fkOn = Number((fk.rows[0] as any)?.foreign_keys ?? 0) === 1;
     if (!fkOn) {
       console.warn('[init] PERINGATAN: PRAGMA foreign_keys tidak aktif di SQLite lokal; cascade/set-null dan penolakan FK menggantung TIDAK dijamin engine.');
@@ -595,7 +638,7 @@ async function initDb() {
     `CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password TEXT NOT NULL,
       name TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'super_admin' CHECK(role IN ('super_admin','admin','teknisi')), permissions TEXT NOT NULL DEFAULT '',
-      session_version INTEGER NOT NULL DEFAULT 0
+      session_version INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1
     )`,
     `CREATE TABLE IF NOT EXISTS routers (
       id INTEGER PRIMARY KEY AUTOINCREMENT, lokasi_site TEXT, ip_address TEXT NOT NULL, api_username TEXT NOT NULL,
@@ -674,11 +717,11 @@ async function initDb() {
       idempotency_key TEXT PRIMARY KEY, batch_id TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT ''
     )`,
   ];
-  for (const s of stmts) await rt.sqlite!.execute(s);
+  for (const s of stmts) await rt().sqlite!.execute(s);
   // Kolom tambahan idempoten: "duplicate column" berarti kolom sudah ada
   // (normal), error lain diperingatkan — bukan ditelan diam.
   const addColumn = async (sql: string, what: string) => {
-    await rt.sqlite!.execute(sql).catch((e: any) => {
+    await rt().sqlite!.execute(sql).catch((e: any) => {
       if (!/duplicate column/i.test(String(e?.message || e))) {
         warnInit(what, e, 'Fitur terkait bisa gagal sampai kolom ini ada.');
       }
@@ -686,6 +729,7 @@ async function initDb() {
   };
   await addColumn("ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT ''", 'kolom users.permissions ditambahkan');
   await addColumn('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0', 'kolom users.session_version ditambahkan');
+  await addColumn('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1', 'kolom users.is_active ditambahkan');
   await addColumn('ALTER TABLE customers ADD COLUMN foto_rumah TEXT', 'kolom customers.foto_rumah ditambahkan');
   await addColumn("ALTER TABLE payments ADD COLUMN metode TEXT DEFAULT ''", 'kolom payments.metode ditambahkan');
   await addColumn("ALTER TABLE packages ADD COLUMN tipe TEXT NOT NULL DEFAULT 'pppoe'", 'kolom packages.tipe ditambahkan');
@@ -698,11 +742,11 @@ async function initDb() {
   // Index unik kritis di luar loop stmts dan toleran-gagal (pola
   // uq_payments_invoice): sebelumnya di dalam stmts sehingga duplikat
   // lama membuat init gagal total dan semua request error.
-  await rt.sqlite!.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_hotspot_router_username ON hotspot_vouchers(router_id, username)')
+  await rt().sqlite!.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_hotspot_router_username ON hotspot_vouchers(router_id, username)')
     .catch((e: any) => warnUniqueIndex('uq_hotspot_router_username', e, 'jaminan username voucher unik per router', 'SELECT router_id, username, COUNT(*) AS c FROM hotspot_vouchers GROUP BY router_id, username HAVING COUNT(*) > 1;'));
-  await rt.sqlite!.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_invoices_customer_periode ON invoices(customer_id, periode_bulan)')
+  await rt().sqlite!.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_invoices_customer_periode ON invoices(customer_id, periode_bulan)')
     .catch((e: any) => warnUniqueIndex('uq_invoices_customer_periode', e, 'jaminan satu tagihan per pelanggan per periode', 'SELECT customer_id, periode_bulan, COUNT(*) AS c FROM invoices GROUP BY customer_id, periode_bulan HAVING COUNT(*) > 1;'));
-  await rt.sqlite!.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_wa_queue_dedup ON wa_queue(dedup_key)').catch((e: any) => {
+  await rt().sqlite!.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_wa_queue_dedup ON wa_queue(dedup_key)').catch((e: any) => {
     console.warn(`[init] PERINGATAN: index unik uq_wa_queue_dedup gagal dibuat (${e?.message || e}). Kemungkinan ada wa_queue.dedup_key duplikat lama, sehingga dedupe antrean WA TIDAK dijamin index. Periksa: SELECT dedup_key, COUNT(*) AS c FROM wa_queue WHERE dedup_key IS NOT NULL GROUP BY dedup_key HAVING COUNT(*) > 1; — backup dulu, bersihkan duplikat, lalu restart aplikasi.`);
   });
   // Satu baris payments per tagihan (pelunasan penuh; tidak ada pembayaran
@@ -711,14 +755,14 @@ async function initDb() {
   // sengaja toleran-gagal: duplikat lama tidak boleh membuat init DB gagal
   // total, tapi kegagalannya tidak boleh diam — tanpa index ini jaminannya
   // hilang.
-  await rt.sqlite!.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_invoice ON payments(invoice_id)').catch((e: any) => {
+  await rt().sqlite!.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_invoice ON payments(invoice_id)').catch((e: any) => {
     console.warn(`[init] PERINGATAN: index unik uq_payments_invoice gagal dibuat (${e?.message || e}). Kemungkinan ada payments duplikat lama untuk invoice_id yang sama, sehingga perlindungan anti pembayaran ganda dari index TIDAK aktif (transaksi kondisional pay_invoice tetap berjalan). Periksa: SELECT invoice_id, COUNT(*) AS c FROM payments GROUP BY invoice_id HAVING COUNT(*) > 1; — backup dulu, hapus baris duplikat yang salah (sisakan satu yang benar per tagihan), lalu restart aplikasi agar index dibuat.`);
   });
 
   // Username PPPoE unik (case-insensitive, abaikan kosong), toleran-gagal
   // seperti uq_payments_invoice di atas. Lihat catatan nomor WA di jalur
   // Postgres: tanpa kolom ternormalisasi, index WA tidak dibuat.
-  await rt.sqlite!.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_customers_pppoe_username ON customers(lower(pppoe_username)) WHERE pppoe_username IS NOT NULL AND pppoe_username <> ''").catch((e: any) => {
+  await rt().sqlite!.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_customers_pppoe_username ON customers(lower(pppoe_username)) WHERE pppoe_username IS NOT NULL AND pppoe_username <> ''").catch((e: any) => {
     console.warn(`[init] PERINGATAN: index unik uq_customers_pppoe_username gagal dibuat (${e?.message || e}). Kemungkinan ada pppoe_username duplikat lama, sehingga jaminan username PPPoE unik TIDAK aktif (cek aplikasi tetap berjalan, tapi bisa ditembus konkuren). Periksa: SELECT lower(pppoe_username) AS u, COUNT(*) AS c FROM customers WHERE pppoe_username IS NOT NULL AND pppoe_username <> '' GROUP BY lower(pppoe_username) HAVING COUNT(*) > 1; — backup dulu, perbaiki username duplikat, lalu restart aplikasi agar index dibuat.`);
   });
 
@@ -731,12 +775,12 @@ async function initDb() {
 }
 
 export async function ensureDb(duringReplace = false) {
-  if (rt.dbReplacing && !duringReplace) throw new Error('Database sedang diganti (impor), coba lagi sebentar.');
-  if (rt.inited) return;
-  if (!rt.initPromise) {
-    rt.initPromise = initDb().then(() => { rt.inited = true; }).catch((e) => { rt.initPromise = null; throw e; });
+  if (rt().dbReplacing && !duringReplace) throw new Error('Database sedang diganti (impor), coba lagi sebentar.');
+  if (rt().inited) return;
+  if (!rt().initPromise) {
+    rt().initPromise = initDb().then(() => { rt().inited = true; }).catch((e) => { rt().initPromise = null; throw e; });
   }
-  await rt.initPromise;
+  await rt().initPromise;
 }
 
 // ---------- impor / ekspor database SQLite lokal ----------
@@ -754,6 +798,10 @@ export async function ensureDb(duringReplace = false) {
 // ditolak (freshUser menerjemahkannya jadi 503 "server sibuk").
 
 export function localSqlitePaths(): { dataDir: string; dbPath: string } | null {
+  // Mode tenant: file DB tenant aktif (rt() error keras bila konteks
+  // kosong). Impor/ekspor hanya menyentuh file tenant itu.
+  const tenant = rt().tenant;
+  if (tenant) return { dataDir: tenant.dataDir, dbPath: path.join(tenant.dataDir, 'belink.sqlite') };
   const forceSqlite = process.env.BELINK_FORCE_SQLITE === '1';
   if (!forceSqlite && process.env.TURSO_DATABASE_URL?.trim()) return null;
   if (!forceSqlite && (process.env.SUPABASE_DB_URL || process.env.DATABASE_URL)) return null;
@@ -768,10 +816,10 @@ export function dbMode(): 'sqlite' | 'turso' | 'postgres' {
 
 async function vacuumInto(dest: string) {
   await ensureDb(true);
-  if (!rt.sqlite || rt.tursoMode || rt.usePG) throw new Error('Database bukan SQLite lokal.');
+  if (!rt().sqlite || rt().tursoMode || rt().usePG) throw new Error('Database bukan SQLite lokal.');
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   if (fs.existsSync(dest)) fs.rmSync(dest);
-  await rt.sqlite.execute(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
+  await rt().sqlite!.execute(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
 }
 
 export async function exportLocalSqlite(dest: string): Promise<number> {
@@ -810,15 +858,15 @@ async function checkpointAndVerify(filePath: string) {
 }
 
 async function checkpointMainClient() {
-  if (!rt.sqlite) return;
-  try { await rt.sqlite.execute('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* DB bukan WAL */ }
+  if (!rt().sqlite) return;
+  try { await rt().sqlite!.execute('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* DB bukan WAL */ }
 }
 
 function closeSqliteClient() {
-  try { rt.sqlite?.close(); } catch { /* sudah tertutup */ }
-  rt.sqlite = null;
-  rt.inited = false;
-  rt.initPromise = null;
+  try { rt().sqlite?.close(); } catch { /* sudah tertutup */ }
+  rt().sqlite = null;
+  rt().inited = false;
+  rt().initPromise = null;
 }
 
 function fsyncDir(dir: string) {
@@ -871,9 +919,9 @@ async function installDbFile(candidate: string, dbPath: string, keepCandidate = 
 export async function importLocalSqlite(src: string, backupPath: string): Promise<{ backupPath: string }> {
   const paths = localSqlitePaths();
   if (!paths) throw new Error('Database bukan SQLite lokal.');
-  if (rt.dbImportInFlight) throw new Error('Impor database lain sedang berjalan.');
-  rt.dbImportInFlight = true;
-  rt.dbReplacing = true;
+  if (rt().dbImportInFlight) throw new Error('Impor database lain sedang berjalan.');
+  rt().dbImportInFlight = true;
+  rt().dbReplacing = true;
   try {
     if (!(await waitDbDrained(30_000))) {
       throw new Error('Impor dibatalkan: masih ada transaksi/query berjalan setelah 30 detik. Database tidak diubah, coba lagi sebentar.');
@@ -900,7 +948,7 @@ export async function importLocalSqlite(src: string, backupPath: string): Promis
       .catch((e) => console.warn('[db] last_run cron gagal direset setelah impor.', e));
     return { backupPath };
   } finally {
-    rt.dbReplacing = false;
-    rt.dbImportInFlight = false;
+    rt().dbReplacing = false;
+    rt().dbImportInFlight = false;
   }
 }

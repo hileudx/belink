@@ -2,7 +2,8 @@
 // logika, format token sesi, cookie, capability, anti-CSRF sama persis;
 // hanya NextRequest/NextResponse/cookies API yang diganti padanan web.
 import crypto from 'node:crypto';
-import { queryExec, queryOne } from './db';
+import { queryExec, queryOne } from './db.ts';
+import { currentTenant, runWithTenant, tenantModeEnabled, type Tenant } from './tenant.ts';
 
 export type SessionUser = {
   id: number;
@@ -15,7 +16,16 @@ export type SessionUser = {
 
 const COOKIE = 'belink_session';
 
+// Secret sesi: mode satu tenant dari SESSION_SECRET .env seperti semula.
+// Mode tenant dari sessionSecret tenant aktif di registry (wajib, unik
+// antar tenant — divalidasi tenant.ts); SESSION_SECRET .env bersama
+// TIDAK dipakai, dan tanpa konteks tenant = error keras, bukan fallback.
 function secret(): string {
+  if (tenantModeEnabled()) {
+    const tenant = currentTenant();
+    if (!tenant) throw new Error('Konteks tenant kosong: secret sesi tidak bisa ditentukan. Request harus lewat domain tenant yang terdaftar.');
+    return tenant.sessionSecret;
+  }
   const s = process.env.SESSION_SECRET || '';
   if (!s.trim()) throw new Error('SESSION_SECRET wajib diisi (minimal 16 karakter).');
   if (s.length < 16) throw new Error('SESSION_SECRET terlalu pendek (minimal 16 karakter).');
@@ -35,13 +45,21 @@ function sign(payload: string) {
 }
 
 export function createSessionToken(u: SessionUser) {
-  const payloadObj = { user: { id: u.id, username: u.username, name: u.name, role: u.role }, exp: Date.now() + 7 * 24 * 60 * 60 * 1000, sv: u.session_version || 0 };
+  // Mode tenant: payload membawa slug tenant dan ditandatangani secret
+  // tenant itu. Mode satu tenant formatnya persis seperti semula (tanpa
+  // slug), jadi sesi yang sedang berjalan tidak putus.
+  const tenant = tenantModeEnabled() ? currentTenant() : null;
+  if (tenantModeEnabled() && !tenant) throw new Error('Konteks tenant kosong: token sesi tidak bisa dibuat.');
+  const payloadObj = { user: { id: u.id, username: u.username, name: u.name, role: u.role }, exp: Date.now() + 7 * 24 * 60 * 60 * 1000, sv: u.session_version || 0, ...(tenant ? { ten: tenant.slug } : {}) };
   const payload = b64url(JSON.stringify(payloadObj));
   return payload + '.' + sign(payload);
 }
 
 export function verifySessionToken(tok: string): SessionUser | null {
   if (!tok) return null;
+  // Tanpa konteks tenant tidak ada secret yang sah untuk memeriksa:
+  // tolak, jangan pernah memakai secret tenant lain/.env bersama.
+  if (tenantModeEnabled() && !currentTenant()) return null;
   const parts = tok.split('.');
   if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
   const expected = sign(parts[0]);
@@ -51,6 +69,16 @@ export function verifySessionToken(tok: string): SessionUser | null {
   try {
     const data = JSON.parse(b64urlDecode(parts[0]).toString('utf8'));
     if (!data?.exp || data.exp < Date.now()) return null;
+    // Pagar kedua selain secret unik per tenant: token mode tenant hanya
+    // berlaku di tenant-nya sendiri. Token lama tanpa slug (dari instance
+    // sebelum multi-tenant) ditolak di mode tenant — login ulang sekali
+    // setelah cutover. Sebaliknya token berslug tidak berlaku di mode
+    // satu tenant.
+    if (tenantModeEnabled()) {
+      if (String(data.ten || '') !== currentTenant()?.slug) return null;
+    } else if (data.ten) {
+      return null;
+    }
     const u = data.user || {};
     return { id: Number(u.id), username: String(u.username || ''), name: String(u.name || ''), role: String(u.role || ''), session_version: Number(data.sv || 0) };
   } catch {
@@ -69,8 +97,8 @@ export async function freshUser(req: Request): Promise<{ user: SessionUser | nul
   const u = getSessionFromRequest(req);
   if (!u) return { user: null, status: 'unauthenticated' };
   try {
-    const row = await queryOne('SELECT id, username, name, role, permissions, session_version FROM users WHERE id = ?', [u.id]);
-    if (!row || String(row.username) !== u.username || Number(row.session_version || 0) !== Number(u.session_version || 0)) {
+    const row = await queryOne('SELECT id, username, name, role, permissions, session_version, is_active FROM users WHERE id = ?', [u.id]);
+    if (!row || Number(row.is_active ?? 1) === 0 || String(row.username) !== u.username || Number(row.session_version || 0) !== Number(u.session_version || 0)) {
       return { user: null, status: 'unauthenticated' };
     }
     const role = String(row.role || '');
@@ -288,6 +316,14 @@ export function hasCapability(u: SessionUser | null | undefined, key: string) {
 function sha256Key(value: string) { return crypto.createHash('sha256').update(value).digest(); }
 
 function encryptionKey() {
+  // Mode tenant: encryptionKey tenant aktif dari registry; kosong =
+  // turunan sessionSecret tenant itu (sama seperti instance lamanya bila
+  // ENCRYPTION_KEY dulu kosong). ENCRYPTION_KEY .env bersama tidak dipakai.
+  if (tenantModeEnabled()) {
+    const tenant = currentTenant();
+    if (!tenant) throw new Error('Konteks tenant kosong: kunci enkripsi router tidak bisa ditentukan.');
+    return sha256Key(tenant.encryptionKey || tenant.sessionSecret);
+  }
   const dedicated = process.env.ENCRYPTION_KEY || '';
   if (dedicated) {
     if (dedicated.length < 16) throw new Error('ENCRYPTION_KEY terlalu pendek (minimal 16 karakter, disarankan 32+ karakter acak).');
@@ -299,6 +335,17 @@ function encryptionKey() {
 // Kunci-kunci lama yang hanya boleh dipakai membaca, untuk migrasi satu kali.
 function legacyReadKeys(): Buffer[] {
   const keys: Buffer[] = [];
+  if (tenantModeEnabled()) {
+    const tenant = currentTenant();
+    if (!tenant) return keys;
+    // Kunci lama per tenant dari registry; BELINK_LEGACY_ROUTER_KEY .env
+    // bersama sengaja tidak dipakai agar tidak menyentuh tenant lain.
+    if (tenant.legacyRouterKey) keys.push(sha256Key(tenant.legacyRouterKey));
+    // Transisi ke encryptionKey tenant: data lama terenkripsi kunci
+    // turunan sessionSecret tenant itu.
+    if (tenant.encryptionKey) keys.push(sha256Key(tenant.sessionSecret));
+    return keys;
+  }
   const legacy = process.env.BELINK_LEGACY_ROUTER_KEY || '';
   if (legacy) keys.push(sha256Key(legacy));
   // Transisi ke ENCRYPTION_KEY: data lama terenkripsi kunci turunan SESSION_SECRET.
@@ -332,9 +379,14 @@ function decryptGCM(key: Buffer, iv: Buffer, tag: Buffer, enc: Buffer): string |
 const reencryptInFlight: Set<string> = (globalThis as typeof globalThis & { __belinkReencryptInFlight?: Set<string> }).__belinkReencryptInFlight ||= new Set<string>();
 function scheduleReencrypt(routerId: any, oldCiphertext: string, plaintext: string) {
   const id = Number(routerId);
-  if (!id || reencryptInFlight.has(oldCiphertext)) return;
-  reencryptInFlight.add(oldCiphertext);
-  void (async () => {
+  // Ciphertext yang sama bisa ada di dua tenant (router id sama): kunci
+  // in-flight per tenant, dan tulis-balik berjalan eksplisit di konteks
+  // tenant asal agar tidak menulis ke database tenant lain.
+  const tenant: Tenant | null = tenantModeEnabled() ? currentTenant() : null;
+  const flightKey = `${tenant?.slug || 'legacy'}:${oldCiphertext}`;
+  if (!id || reencryptInFlight.has(flightKey)) return;
+  reencryptInFlight.add(flightKey);
+  const run = async () => {
     try {
       const res = await queryExec(
         'UPDATE routers SET api_password=? WHERE id=? AND api_password=?',
@@ -344,9 +396,10 @@ function scheduleReencrypt(routerId: any, oldCiphertext: string, plaintext: stri
     } catch (e) {
       console.error(`[auth] Gagal re-enkripsi password router id=${id}; akan dicoba lagi saat router diakses berikutnya.`, e);
     } finally {
-      reencryptInFlight.delete(oldCiphertext);
+      reencryptInFlight.delete(flightKey);
     }
-  })();
+  };
+  void (tenant ? runWithTenant(tenant, run) : run());
 }
 
 export function decryptRouter(m: any) {
@@ -369,7 +422,10 @@ export function decryptRouter(m: any) {
   }
   throw new Error(
     'Password router tersimpan tidak dapat didekripsi dengan kunci saat ini. ' +
-    'Bila password ini terenkripsi kunci lama, isi BELINK_LEGACY_ROUTER_KEY dengan nilai kunci lama tersebut, restart aplikasi, lalu akses router ini sekali agar password dienkripsi ulang otomatis; setelah semua router termigrasi, hapus BELINK_LEGACY_ROUTER_KEY. ' +
-    'Bila ENCRYPTION_KEY/SESSION_SECRET baru saja diganti, kembalikan nilai sebelumnya atau masukkan ulang password router ini lewat menu Router.',
+    (tenantModeEnabled()
+      ? 'Bila password ini terenkripsi kunci lama, isi legacyRouterKey tenant ini di registry tenant dengan nilai kunci lama tersebut, restart aplikasi, lalu akses router ini sekali agar password dienkripsi ulang otomatis; setelah semua router termigrasi, hapus legacyRouterKey. ' +
+        'Bila encryptionKey/sessionSecret tenant ini baru saja diganti, kembalikan nilai sebelumnya atau masukkan ulang password router ini lewat menu Router.'
+      : 'Bila password ini terenkripsi kunci lama, isi BELINK_LEGACY_ROUTER_KEY dengan nilai kunci lama tersebut, restart aplikasi, lalu akses router ini sekali agar password dienkripsi ulang otomatis; setelah semua router termigrasi, hapus BELINK_LEGACY_ROUTER_KEY. ' +
+        'Bila ENCRYPTION_KEY/SESSION_SECRET baru saja diganti, kembalikan nilai sebelumnya atau masukkan ulang password router ini lewat menu Router.'),
   );
 }

@@ -2,11 +2,14 @@ import { createFileRoute } from '@tanstack/react-router'
 import bcrypt from 'bcryptjs';
 import { queryOne } from '@/lib/server/db';
 import { checkSameOrigin, fail, ok, setSessionCookie } from '@/lib/server/auth';
+import { currentTenant, tenantModeEnabled } from '@/lib/server/tenant';
 
 const dummyHash = bcrypt.hashSync('belink-dummy-password-bukan-asli', 10);
 
 // Rate-limit login (in-memory, satu instance):
-// - Bucket per IP+username dan per IP saja. TIDAK ada bucket per-username
+// - Bucket per tenant+IP+username dan per tenant+IP saja (mode satu
+//   tenant: awalan "legacy", perilaku sama seperti semula). Kegagalan
+//   login di satu tenant tidak mengunci tenant lain. TIDAK ada bucket per-username
 //   global, agar penyerang dari IP lain tidak bisa mengunci akun pemilik sah.
 // - Backoff progresif, bukan lockout keras: setelah beberapa kegagalan,
 //   percobaan berikutnya harus menunggu jeda yang membesar (dibatasi),
@@ -104,11 +107,12 @@ async function POST(req: Request) {
     let username = String(b.username || '');
     const password = String(b.password || '');
     username = username.trim();
-    const pairKey = `pair:${ip}|${username.toLowerCase().slice(0, 64)}`;
+    const tenantKey = tenantModeEnabled() ? (currentTenant()?.slug || 'tanpa-tenant') : 'legacy';
+    const pairKey = `${tenantKey}:pair:${ip}|${username.toLowerCase().slice(0, 64)}`;
     // IP tak diketahui (tanpa proxy tepercaya): semua klien berbagi kunci
     // 'unknown', jadi bucket IP murni dilewati agar tidak mengunci semua orang;
     // bucket IP+username tetap membatasi tebakan per akun dari sumber yang sama.
-    const ipKey = ip === 'unknown' ? null : `ip:${ip}`;
+    const ipKey = ip === 'unknown' ? null : `${tenantKey}:ip:${ip}`;
     const wait = Math.max(
       waitSec(pairKey, 3, 120),
       ipKey ? waitSec(ipKey, 10, 300) : 0,
@@ -127,7 +131,9 @@ async function POST(req: Request) {
       return fail('Username / password salah.', 401);
     }
     const match = await bcrypt.compare(password, String(row.password || ''));
-    if (!match) {
+    // Pengguna dinonaktifkan (dari panel): ditolak seperti password salah,
+    // tidak membocorkan status akun ke penebak password.
+    if (!match || Number(row.is_active ?? 1) === 0) {
       recordFailure(failureKeys);
       return fail('Username / password salah.', 401);
     }

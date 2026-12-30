@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "check:endpoints": "node scripts/check-endpoints.mjs",
-    "test": "node scripts/test-pay-invoice-race.mjs && node scripts/test-routeros-trap.mjs && node scripts/test-wa-render-dedupe.mjs && node scripts/test-auth-security.mjs && node scripts/test-time-jakarta.mjs && node scripts/test-validation-s4.mjs && node scripts/test-db-init-s5.mjs && node scripts/test-remote-direct.mjs && node scripts/test-baileys-mock.mjs && node scripts/test-wa-antre-belum-terhubung.mjs && node scripts/test-impor-db-aman.mjs && node scripts/test-impor-refresh-state.mjs && node scripts/test-voucher-kalender.mjs && node scripts/test-mode-db-ekspor.mjs && node scripts/test-batch-voucher.mjs && node scripts/check-endpoints.mjs"
+    "test": "node scripts/test-pay-invoice-race.mjs && node scripts/test-routeros-trap.mjs && node scripts/test-wa-render-dedupe.mjs && node scripts/test-auth-security.mjs && node scripts/test-time-jakarta.mjs && node scripts/test-validation-s4.mjs && node scripts/test-db-init-s5.mjs && node scripts/test-remote-direct.mjs && node scripts/test-baileys-mock.mjs && node scripts/test-wa-antre-belum-terhubung.mjs && node scripts/test-impor-db-aman.mjs && node scripts/test-impor-refresh-state.mjs && node scripts/test-voucher-kalender.mjs && node scripts/test-mode-db-ekspor.mjs && node scripts/test-batch-voucher.mjs && node scripts/test-tenant-isolasi.mjs && node scripts/test-tenant-auth.mjs && node scripts/test-tenant-background.mjs && node scripts/test-tenant-remote-upload.mjs && node scripts/test-backup-semua-db.mjs && node scripts/test-tenant-menyeluruh.mjs && node scripts/test-tenant-bayangan.mjs && node scripts/test-tenant-panel.mjs && node scripts/check-endpoints.mjs",
+    "backup": "node scripts/backup-semua-db.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",

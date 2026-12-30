@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { freshUser } from '@/lib/server/auth';
+import { currentUploadsDir } from '@/lib/server/tenant';
 
 const types: Record<string, string> = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp', svg:'image/svg+xml' };
 
@@ -78,7 +79,10 @@ async function GET(req: Request, ctx: { params: Promise<{ name: string }> }) {
   if (session.status === 'unavailable') return new Response('Server sibuk, silakan coba lagi.', { status:503 });
   if (session.status !== 'ok' || !session.user) return new Response('Silakan login terlebih dahulu.', { status:401 });
 
-  const uploads = path.resolve(process.env.BELINK_DATA_DIR || path.join(process.cwd(), 'data'), 'uploads');
+  // File dilayani hanya dari folder uploads tenant sesuai domain +
+  // sesi login tenant itu: nama file tenant lain tidak ditemukan di
+  // sini walau diketahui. Legacy: BELINK_DATA_DIR/uploads.
+  const uploads = currentUploadsDir();
   try {
     const file = await fs.readFile(path.join(uploads, name));
     return new Response(file, { headers: { 'Content-Type': types[ext], 'Cache-Control':'private, max-age=3600', 'Vary':'Cookie', 'X-Content-Type-Options':'nosniff' } });
