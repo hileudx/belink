@@ -583,6 +583,10 @@ async function initDb() {
       idempotency_key TEXT PRIMARY KEY, batch_id TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT ''
     )`, [], true).catch((e: any) => warnInit('tabel hotspot_batches dibuat', e, 'Idempotency generate voucher akan error sampai tabel ini ada.'));
     await queryExec('CREATE INDEX IF NOT EXISTS idx_sync_jobs_due ON sync_jobs(status, next_attempt_at)', [], true).catch((e: any) => warnInit('index idx_sync_jobs_due dibuat', e, 'Query outbox sinkronisasi bisa lambat, fungsi tetap jalan.'));
+    // Urutan bawaan halaman Tagihan + saringan belum lunas (audit
+    // optimasi 2026-12-30); padanan index SQLite di bawah.
+    await queryExec('CREATE INDEX IF NOT EXISTS idx_invoices_batas_bayar ON invoices(batas_bayar, id)', [], true).catch((e: any) => warnInit('index idx_invoices_batas_bayar dibuat', e, 'Halaman Tagihan bisa lambat, fungsi tetap jalan.'));
+    await queryExec("CREATE INDEX IF NOT EXISTS idx_invoices_belum_lunas ON invoices(batas_bayar) WHERE status NOT IN ('paid','lunas')", [], true).catch((e: any) => warnInit('index idx_invoices_belum_lunas dibuat', e, 'Saringan tagihan belum lunas bisa lambat, fungsi tetap jalan.'));
     await queryExec("ALTER TABLE hotspot_vouchers ADD COLUMN IF NOT EXISTS sync_status TEXT NOT NULL DEFAULT 'synced'", [], true).catch((e: any) => warnInit('kolom hotspot_vouchers.sync_status ditambahkan', e, 'Status sinkronisasi voucher bisa gagal sampai kolom ini ada.'));
     await queryExec('ALTER TABLE hotspot_vouchers ADD COLUMN IF NOT EXISTS first_login_at TEXT', [], true).catch((e: any) => warnInit('kolom hotspot_vouchers.first_login_at ditambahkan', e, 'Masa berlaku kalender voucher bisa gagal sampai kolom ini ada.'));
     await queryExec('ALTER TABLE hotspot_vouchers ADD COLUMN IF NOT EXISTS expires_at TEXT', [], true).catch((e: any) => warnInit('kolom hotspot_vouchers.expires_at ditambahkan', e, 'Masa berlaku kalender voucher bisa gagal sampai kolom ini ada.'));
@@ -698,6 +702,11 @@ async function initDb() {
     `CREATE INDEX IF NOT EXISTS idx_customers_status ON customers(status)`,
     `CREATE INDEX IF NOT EXISTS idx_invoices_customer ON invoices(customer_id)`,
     `CREATE INDEX IF NOT EXISTS idx_invoices_periode ON invoices(periode_bulan)`,
+    // Urutan bawaan halaman Tagihan (batas_bayar, id) + saringan
+    // belum lunas: tanpa index ini halaman Tagihan memindai semua
+    // tagihan sebelum LIMIT (audit optimasi 2026-12-30).
+    `CREATE INDEX IF NOT EXISTS idx_invoices_batas_bayar ON invoices(batas_bayar, id)`,
+    `CREATE INDEX IF NOT EXISTS idx_invoices_belum_lunas ON invoices(batas_bayar) WHERE status NOT IN ('paid','lunas')`,
     `CREATE INDEX IF NOT EXISTS idx_wa_queue_status ON wa_queue(status, scheduled_at)`,
     // Outbox sinkronisasi DB<->MikroTik (retry oleh cron sync_jobs).
     `CREATE TABLE IF NOT EXISTS sync_jobs (

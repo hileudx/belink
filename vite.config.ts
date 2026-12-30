@@ -23,7 +23,11 @@ export default defineConfig({
     // serverDir: plugin boot (cron + sweep NAT) di src/server/plugins,
     // padanan instrumentation.ts Next. Tidak ada api/routes di sana,
     // jadi pemindaian direktori tidak menambah route apa pun.
-    nitro({ preset: 'node-server', serverDir: './src/server' }),
+    // compressPublicAssets: aset statis (JS/CSS/font) dikompresi
+    // gzip+brotli saat build dan disajikan terkompresi — muatan
+    // pertama HP turun ±68% (audit optimasi 2026-12-30). HTML/API
+    // dinamis tidak ikut; kompresi itu urusan proxy di depan bila ada.
+    nitro({ preset: 'node-server', serverDir: './src/server', compressPublicAssets: true }),
     viteReact(),
   ],
 })

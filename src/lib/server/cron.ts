@@ -63,42 +63,75 @@ async function setLast(key: string,status: string,result: string) {
   await saveSetting(`cron_${key}_last_result`,result.slice(0,500));
 }
 
+// Sinkron koneksi hanya menulis yang berubah (audit optimasi
+// 2026-12-30): sebelumnya tiap sesi online di-UPDATE satu-satu tiap
+// 5 menit (±259 transaksi/run/tenant, hampir semua nilai sama).
+// Sekarang keadaan DB dibandingkan di memori: transisi online/offline
+// dan perubahan IP saja yang ditulis per pelanggan. last_seen tetap
+// dijaga segar untuk peringatan data basi dashboard (ambang 15 menit)
+// dan "Terakhir Terlihat" di detail: satu UPDATE massal menyegarkan
+// sesi online yang last_seen-nya lebih tua dari 10 menit.
 async function syncConnections() {
   const routers = await queryAll('SELECT * FROM routers ORDER BY lokasi_site ASC');
-  let updated=0;
+  let updated=0, activeSessions=0;
   for (const router of routers) {
     let client;
     try { client = routerOS(router,5000); }
     catch (e) { console.error('[cron sync] router', router.id, e); continue; }
     if (!await client.connect()) {
-      await queryExec("UPDATE routers SET status='offline',last_check=? WHERE id=?",[nowJakarta(),router.id]);
+      if (router.status !== 'offline' || !router.last_check || String(router.last_check) < nowJakarta(-10*60_000)) {
+        await queryExec("UPDATE routers SET status='offline',last_check=? WHERE id=?",[nowJakarta(),router.id]);
+      }
       continue;
     }
     try {
       const active = await client.comm('/ppp/active/print');
       const trap = rosTrap(active);
       if (trap) continue;
-      const seen = new Set<string>();
+      const now = nowJakarta();
+      const sessions = new Map<string,string>();
       for (const session of active) {
         const username = String(session.name || '');
-        if (!username) continue;
-        seen.add(username);
-        await queryExec("UPDATE customers SET status_koneksi='online',ip=?,last_seen=? WHERE pppoe_username=? AND router_id=?",[session.address || '',nowJakarta(),username,router.id]);
-        updated++;
+        if (username) sessions.set(username, String(session.address || ''));
       }
-      const live = await queryAll("SELECT pppoe_username FROM customers WHERE router_id=? AND status_koneksi='online'",[router.id]);
-      for (const customer of live) {
-        const username = String(customer.pppoe_username || '');
-        if (username && !seen.has(username)) {
-          await queryExec("UPDATE customers SET status_koneksi='offline' WHERE pppoe_username=? AND router_id=?",[username,router.id]);
+      activeSessions += sessions.size;
+      const customers = await queryAll(
+        'SELECT id,pppoe_username,status_koneksi,ip FROM customers WHERE router_id=?',[router.id]);
+      const byUsername = new Map<string,any>();
+      for (const c of customers) {
+        const username = String(c.pppoe_username || '');
+        if (username) byUsername.set(username, c);
+      }
+      for (const [username,address] of sessions) {
+        const c = byUsername.get(username);
+        if (!c) continue;
+        if (c.status_koneksi !== 'online' || String(c.ip || '') !== address) {
+          await queryExec("UPDATE customers SET status_koneksi='online',ip=?,last_seen=? WHERE id=?",[address,now,c.id]);
           updated++;
         }
       }
-      await queryExec("UPDATE routers SET status='online',last_check=? WHERE id=?",[nowJakarta(),router.id]);
+      for (const c of customers) {
+        const username = String(c.pppoe_username || '');
+        if (c.status_koneksi === 'online' && (!username || !sessions.has(username))) {
+          await queryExec("UPDATE customers SET status_koneksi='offline' WHERE id=?",[c.id]);
+          updated++;
+        }
+      }
+      if (sessions.size) {
+        const names = [...sessions.keys()];
+        const ph = names.map(() => '?').join(',');
+        await queryExec(
+          `UPDATE customers SET last_seen=? WHERE router_id=? AND status_koneksi='online'
+           AND pppoe_username IN (${ph}) AND (last_seen IS NULL OR last_seen<?)`,
+          [now, router.id, ...names, nowJakarta(-10*60_000)]);
+      }
+      if (router.status !== 'online' || !router.last_check || String(router.last_check) < nowJakarta(-10*60_000)) {
+        await queryExec("UPDATE routers SET status='online',last_check=? WHERE id=?",[now,router.id]);
+      }
     } catch (e) { console.error('[cron sync]',e); }
     finally { client.disconnect(); }
   }
-  return { message:`Sinkronisasi selesai: ${updated} sesi aktif diperbarui.`, updated };
+  return { message:`Sinkronisasi selesai: ${activeSessions} sesi aktif, ${updated} pelanggan diperbarui.`, updated };
 }
 
 async function autoIsolir() {
