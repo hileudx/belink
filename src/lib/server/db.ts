@@ -761,8 +761,8 @@ export function localSqlitePaths(): { dataDir: string; dbPath: string } | null {
   return { dataDir, dbPath: path.join(dataDir, 'belink.sqlite') };
 }
 
-export function dbMode(): 'rt.sqlite' | 'turso' | 'postgres' {
-  if (localSqlitePaths()) return 'rt.sqlite';
+export function dbMode(): 'sqlite' | 'turso' | 'postgres' {
+  if (localSqlitePaths()) return 'sqlite';
   return process.env.TURSO_DATABASE_URL?.trim() ? 'turso' : 'postgres';
 }
 
