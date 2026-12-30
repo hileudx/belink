@@ -9,12 +9,17 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 // Route yang memang publik di Belink (dipertahankan persis dari Next):
 // login/logout (anti-CSRF + sesi sendiri), public-settings x2, system.
+// Login + setup panel juga publik di sini karena gerbangnya sendiri:
+// hanya hidup di domain panel (middleware + cek host di handler),
+// setup terkunci permanen setelah akun superadmin panel dibuat.
 export const PUBLIC = new Set([
   'POST /api/auth/login',
   'POST /api/auth/logout',
   'GET /api/public-settings',
   'GET /api/public/settings',
   'GET /api/system',
+  'POST /api/panel/login',
+  'POST /api/panel/setup',
 ]);
 
 function walk(dir, out = []) {
@@ -44,7 +49,9 @@ export function listEndpoints() {
       const method = parts[i];
       const body = parts[i + 1] || '';
       const caps = [...body.matchAll(/requireCap\(\s*req\s*,\s*'([^']+)'/g)].map((x) => x[1]);
-      const gate = caps.length
+      const gate = /requirePanel\(\s*req\s*\)/.test(body) || /panelSessionUser\(\s*req\s*\)/.test(body)
+        ? { type: 'panel', caps: [] }
+        : caps.length
         ? { type: 'cap', caps }
         : /requireUser\(\s*req\s*\)/.test(body)
           ? { type: 'user', caps: [...body.matchAll(/hasCapability\(\s*\w+\s*,\s*'([^']+)'/g)].map((x) => x[1]) }

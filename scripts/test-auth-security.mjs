@@ -32,8 +32,12 @@ src = src
     'class NextResponse { constructor(body, init) { this.body = body; this.status = init?.status ?? 200; this.headers = new Map(); } static json(data, init) { return new NextResponse(data, init); } } const NextRequest = class {};',
   )
   .replace(
-    "import { queryExec, queryOne } from './db';",
+    "import { queryExec, queryOne } from './db.ts';",
     'const queryExec = async () => ({ changes: 0 }); const queryOne = async () => null;',
+  )
+  .replace(
+    "import { currentTenant, runWithTenant, tenantModeEnabled, type Tenant } from './tenant.ts';",
+    'const currentTenant = () => null; const runWithTenant = (_t, fn) => fn(); const tenantModeEnabled = () => false;',
   );
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'belink-auth-test-'));
 const modPath = path.join(tmp, 'auth.ts');

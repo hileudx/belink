@@ -1,5 +1,6 @@
 import { queryAll, queryOne } from './db';
 import { routerOS, rosTrap } from './routeros';
+import { currentScope, runWithScope, scopeKey, tenantScopes, type TenantScope } from './tenant';
 import type { SessionUser } from './auth';
 
 // Remote modem pelanggan: TANPA proxy (keputusan pemilik 2026-12-25 —
@@ -17,6 +18,14 @@ import type { SessionUser } from './auth';
 // saat Selesai Remote, saat kedaluwarsa (timer per lock), dan disapu
 // saat server start (orphan akibat restart). Semua state lock
 // in-memory: deployment diasumsikan SATU instance (lihat README).
+//
+// Multi-tenant Opsi A: lock dikunci per (tenant, router_id) — router
+// id 1 ada di database kedua tenant dan tidak boleh saling mengunci.
+// Scope tenant disimpan di lock karena penutupan lock berjalan di luar
+// request (timer kedaluwarsa, shutdown, sweep lock basi dari request
+// tenant lain): dekripsi password router harus memakai kunci tenant
+// asal lock, bukan tenant yang kebetulan sedang aktif. Legacy (satu
+// tenant) scope-nya null dan perilakunya persis seperti sebelumnya.
 const LOCK_TTL_MS = 5 * 60 * 1000;
 const LOCK_MAX_MS = 30 * 60 * 1000;
 export const DEFAULT_REMOTE_PORT = 18080;
@@ -37,6 +46,7 @@ export function remotePortError(port: number): string {
 }
 
 export type RemoteLock = {
+  scope: TenantScope;
   user: string; username: string; targetIP: string;
   since: number; expiresAt: number; hardDeadline: number;
   state: 'starting' | 'active';
@@ -45,11 +55,17 @@ export type RemoteLock = {
   closePromise?: Promise<boolean>;
 };
 type RemoteGlobal = typeof globalThis & {
-  __belinkRemoteLocks?: Map<number, RemoteLock>;
+  __belinkRemoteLocks?: Map<string, RemoteLock>;
   __belinkRemoteNatSwept?: boolean;
 };
 const root = globalThis as RemoteGlobal;
-const locks = root.__belinkRemoteLocks ||= new Map<number, RemoteLock>();
+const locks = root.__belinkRemoteLocks ||= new Map<string, RemoteLock>();
+// Kunci lock scope aktif. Di mode tenant konteks kosong = error keras
+// (currentScope), sama seperti query DB: remote tidak boleh diam-diam
+// menempel ke tenant lain.
+function lockKey(routerId: number): string {
+  return `${scopeKey(currentScope())}:${routerId}`;
+}
 function alive(lock: RemoteLock) { return Date.now() < lock.expiresAt; }
 
 function isRemoteRule(rule: any) {
@@ -105,27 +121,30 @@ async function tryDisableNat(router: any): Promise<boolean> {
 // Tutup lock: lepas dari map, matikan NAT. Mengembalikan false bila
 // NAT gagal dimatikan (rule mungkin masih aktif; operator bisa retry
 // lewat release atau matikan manual).
-function closeLock(routerId: number, lock: RemoteLock): Promise<boolean> {
+function closeLock(key: string, lock: RemoteLock): Promise<boolean> {
   if (lock.closePromise) return lock.closePromise;
   lock.closePromise = (async () => {
-    if (locks.get(routerId) === lock) locks.delete(routerId);
+    if (locks.get(key) === lock) locks.delete(key);
     if (lock.timer) clearTimeout(lock.timer);
-    if (lock.natEnabled && lock.router) return tryDisableNat(lock.router);
+    // Matikan NAT di konteks tenant asal lock: password router
+    // didekripsi dengan kunci tenant itu walau penutupan dipicu timer,
+    // shutdown, atau request tenant lain.
+    if (lock.natEnabled && lock.router) return runWithScope(lock.scope, () => tryDisableNat(lock.router));
     return true;
   })();
   return lock.closePromise;
 }
-function scheduleExpiry(routerId: number, lock: RemoteLock) {
+function scheduleExpiry(key: string, lock: RemoteLock) {
   if (lock.timer) clearTimeout(lock.timer);
-  lock.timer = setTimeout(() => { void closeLock(routerId, lock); }, Math.max(0, lock.expiresAt - Date.now()));
+  lock.timer = setTimeout(() => { void closeLock(key, lock); }, Math.max(0, lock.expiresAt - Date.now()));
   lock.timer.unref?.();
 }
-function extendLock(routerId: number, lock: RemoteLock) {
+function extendLock(key: string, lock: RemoteLock) {
   lock.expiresAt = Math.min(Date.now() + LOCK_TTL_MS, lock.hardDeadline);
-  scheduleExpiry(routerId, lock);
+  scheduleExpiry(key, lock);
 }
-function sweepExpiredLocks(exceptRouterId?: number) {
-  for (const [id, lock] of locks) if (id !== exceptRouterId && !alive(lock)) void closeLock(id, lock);
+function sweepExpiredLocks(exceptKey?: string) {
+  for (const [key, lock] of locks) if (key !== exceptKey && !alive(lock)) void closeLock(key, lock);
 }
 // Dipanggil sekali saat server start (instrumentation.ts): tidak ada
 // lock hidup di proses baru, jadi rule BELINK-REMOTE yang masih
@@ -136,11 +155,19 @@ function sweepExpiredLocks(exceptRouterId?: number) {
 export async function sweepRemoteNatOnStartup() {
   if (root.__belinkRemoteNatSwept) return;
   root.__belinkRemoteNatSwept = true;
-  try {
-    const routers = await queryAll('SELECT * FROM routers');
-    await Promise.allSettled(routers.map(async (router: any) => { await tryDisableNat(router); }));
-  } catch (e: any) {
-    console.error(`[remote] Sweep NAT saat startup gagal: ${e?.message || e}`);
+  // Semua tenant disapu, masing-masing di konteksnya: router dibaca
+  // dari DB tenant itu dan passwordnya didekripsi kunci tenant itu.
+  // Satu tenant gagal (DB/router tidak terjangkau) tidak menghalangi
+  // sweep tenant lain. Legacy = satu scope null, seperti sebelumnya.
+  for (const scope of tenantScopes()) {
+    try {
+      await runWithScope(scope, async () => {
+        const routers = await queryAll('SELECT * FROM routers');
+        await Promise.allSettled(routers.map(async (router: any) => { await tryDisableNat(router); }));
+      });
+    } catch (e: any) {
+      console.error(`[remote] Sweep NAT saat startup gagal${scope ? ` (tenant ${scope.slug})` : ''}: ${e?.message || e}`);
+    }
   }
 }
 
@@ -155,13 +182,15 @@ const OPEN_PORT_WARNING =
   'Selama sesi aktif port ini terbuka ke modem pelanggan bagi yang tahu alamatnya; klik Selesai Remote begitu beres.';
 
 export async function startRemote(routerId: number, username: string, targetIP: string, user: SessionUser) {
-  sweepExpiredLocks(routerId);
-  const existing = locks.get(routerId);
+  const scope = currentScope();
+  const key = lockKey(routerId);
+  sweepExpiredLocks(key);
+  const existing = locks.get(key);
   if (existing && alive(existing)) {
     // Pemilik lock membuka lagi untuk pelanggan yang sama: beri URL
     // direct yang sama dan perpanjang sesi (maks 30 menit total).
     if (existing.state === 'active' && existing.user === user.username && existing.targetIP === targetIP && existing.router) {
-      extendLock(routerId, existing);
+      extendLock(key, existing);
       const remotePort = existing.remotePort || DEFAULT_REMOTE_PORT;
       return {
         success: true, message: `Sesi remote masih aktif, dibuka kembali. ${OPEN_PORT_WARNING}`,
@@ -175,20 +204,21 @@ export async function startRemote(routerId: number, username: string, targetIP: 
   if (!targetIP) throw new Error('IP pelanggan kosong.');
   const now = Date.now();
   const lock: RemoteLock = {
+    scope,
     user: user.username, username, targetIP,
     since: now, expiresAt: now + LOCK_TTL_MS, hardDeadline: now + LOCK_MAX_MS,
     state: 'starting', natEnabled: false,
   };
   // Reservasi lock SEBELUM await pertama: menutup race dua start
   // bersamaan yang sama-sama lolos cek lock.
-  locks.set(routerId, lock);
+  locks.set(key, lock);
   let oldNatDisableFailed = false;
   try {
     // Lock lama kedaluwarsa: matikan NAT-nya dulu (bila ada) agar
     // tidak tertinggal menunjuk pelanggan sebelumnya.
     if (existing && existing.natEnabled && existing.router)
-      oldNatDisableFailed = !(await closeLock(routerId, existing));
-    else if (existing) void closeLock(routerId, existing);
+      oldNatDisableFailed = !(await closeLock(key, existing));
+    else if (existing) void closeLock(key, existing);
     const router = await queryOne('SELECT * FROM routers WHERE id=?', [routerId]);
     if (!router) throw new Error('Router tidak ditemukan.');
     if (!String(router.ip_address || '').trim())
@@ -206,11 +236,11 @@ export async function startRemote(routerId: number, username: string, targetIP: 
     try { await ensureNat(client, remotePort, targetIP); }
     finally { client.disconnect(); }
     lock.natEnabled = true;
-    if (locks.get(routerId) !== lock) throw new Error('Sesi remote dibatalkan.');
+    if (locks.get(key) !== lock) throw new Error('Sesi remote dibatalkan.');
     lock.state = 'active';
     lock.since = Date.now();
     lock.hardDeadline = lock.since + LOCK_MAX_MS;
-    extendLock(routerId, lock);
+    extendLock(key, lock);
     const url = directUrl(router, remotePort);
     const oldWarning = oldNatDisableFailed
       ? ' PERINGATAN: rule NAT sesi sebelumnya gagal dimatikan; periksa rule BELINK-REMOTE di router.'
@@ -225,20 +255,21 @@ export async function startRemote(routerId: number, username: string, targetIP: 
     // Lepas reservasi; bila NAT sempat diaktifkan, matikan lagi
     // (eksplisit, karena closeLock bisa saja sudah berjalan saat
     // release di tengah start sebelum NAT aktif).
-    if (locks.get(routerId) === lock) locks.delete(routerId);
+    if (locks.get(key) === lock) locks.delete(key);
     if (lock.timer) clearTimeout(lock.timer);
-    if (lock.natEnabled && lock.router) await tryDisableNat(lock.router);
+    if (lock.natEnabled && lock.router) await runWithScope(scope, () => tryDisableNat(lock.router));
     throw e;
   }
 }
 
 export async function releaseRemote(routerId: number, user: SessionUser) {
-  sweepExpiredLocks(routerId);
-  const lock = locks.get(routerId);
+  const key = lockKey(routerId);
+  sweepExpiredLocks(key);
+  const lock = locks.get(key);
   if (lock && alive(lock) && lock.user !== user.username && user.role !== 'super_admin')
     return { success: false, locked: true, message: `Remote router ini sedang dipakai ${lock.user} sejak ${new Date(lock.since).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Hanya pemilik lock atau super_admin yang bisa melepasnya.` };
   if (lock) {
-    const natOk = await closeLock(routerId, lock);
+    const natOk = await closeLock(key, lock);
     if (!natOk)
       return { success: false, message: 'Lock dilepas, tetapi rule NAT BELINK-REMOTE gagal dimatikan di router dan mungkin masih aktif. Coba release lagi, atau matikan rule tersebut manual di MikroTik.' };
     return { success: true, message: 'Remote selesai. Lock dilepas dan rule NAT dimatikan.' };
@@ -256,17 +287,26 @@ export async function releaseRemote(routerId: number, user: SessionUser) {
 // Shutdown bersih (SIGTERM/SIGINT): semua lock ditutup dan rule NAT
 // dimatikan sekarang, tidak menunggu kedaluwarsa atau sweep startup
 // berikutnya. Kegagalan mematikan NAT dicatat tryDisableNat.
+// Tenant dinonaktifkan dari panel: tutup semua sesi remote tenant
+// itu sekarang (NAT dimatikan di konteks tenant asal), tenant lain
+// tidak disentuh.
+export async function closeRemoteLocksForTenant(slug: string): Promise<void> {
+  const entries = [...locks.entries()].filter(([, lock]) => lock.scope?.slug === slug);
+  await Promise.allSettled(entries.map(([key, lock]) => closeLock(key, lock)));
+}
+
 export async function closeAllRemoteLocks(): Promise<void> {
   const entries = [...locks.entries()];
-  await Promise.allSettled(entries.map(([id, lock]) => closeLock(id, lock)));
+  await Promise.allSettled(entries.map(([key, lock]) => closeLock(key, lock)));
 }
 
 // Hanya untuk test: paksa lock kedaluwarsa sekarang agar jalur
 // timer -> closeLock -> NAT mati bisa dibuktikan tanpa menunggu.
 export function __expireRemoteLockForTest(routerId: number) {
-  const lock = locks.get(routerId);
+  const key = lockKey(routerId);
+  const lock = locks.get(key);
   if (!lock) return false;
   lock.expiresAt = Date.now() - 1;
-  scheduleExpiry(routerId, lock);
+  scheduleExpiry(key, lock);
   return true;
 }

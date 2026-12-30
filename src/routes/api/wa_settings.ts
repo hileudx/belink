@@ -2,9 +2,11 @@ import { createFileRoute } from '@tanstack/react-router'
 import { saveSetting } from '@/lib/server/db';
 import { fail, json, ok, requireCap, serverError } from '@/lib/server/auth';
 import { normalizeWaPhone, sendWa } from '@/lib/server/wa';
+import { currentScope, scopeKey } from '@/lib/server/tenant';
 
-// Cooldown tes WA: maks 1x/menit per user (in-memory, satu instance).
-const testCooldown = new Map<number, number>();
+// Cooldown tes WA: maks 1x/menit per (tenant, user) — user id sama di
+// tenant lain tidak ikut ter-cooldown (in-memory, satu instance).
+const testCooldown = new Map<string, number>();
 
 function clampInt(raw: any, min: number, max: number): number | null {
   if (raw === '' || raw === null || raw === undefined) return null;
@@ -21,15 +23,16 @@ async function POST(req: Request) {
     const phone = normalizeWaPhone(String(b.test_target || ''));
     if (!phone) return fail('Nomor tes tidak valid.',400);
     const now = Date.now();
+    const cooldownKey = `${scopeKey(currentScope())}:${u.id}`;
     for (const [id, at] of testCooldown) if (now - at >= 60000) testCooldown.delete(id);
-    const last = testCooldown.get(u.id) || 0;
+    const last = testCooldown.get(cooldownKey) || 0;
     if (now - last < 60000) {
       const wait = Math.ceil((60000 - (now - last)) / 1000);
       const res = fail(`Tes WA dibatasi 1x per menit. Coba lagi dalam ${wait} detik.`,429);
       res.headers.set('Retry-After', String(wait));
       return res;
     }
-    testCooldown.set(u.id, now);
+    testCooldown.set(cooldownKey, now);
     const result = await sendWa(0,'tes',phone,'Tes WhatsApp Belink: pesan ini menandakan koneksi benar.');
     return json({ success:result.ok, message:result.message });
   }

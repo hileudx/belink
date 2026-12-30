@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import bcrypt from 'bcryptjs';
 import { queryExec, queryOne } from '@/lib/server/db';
 import { fail, ok, requireCap, setSessionCookie } from '@/lib/server/auth';
+import { currentScope, scopeKey } from '@/lib/server/tenant';
 
 const MIN_PASSWORD = 6;
 
@@ -11,24 +12,33 @@ const MIN_PASSWORD = 6;
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILURES = 5;
 const MAX_BUCKETS = 10000;
-const failuresByUser = new Map<number, number[]>();
+// Kunci per (tenant, user): user id 1 ada di database kedua tenant,
+// kegagalan di satu tenant tidak boleh mengunci tenant lain.
+const failuresByUser = new Map<string, number[]>();
+const bucketKey = (userId: number) => `${scopeKey(currentScope())}:${userId}`;
 
 function recentFailures(userId: number): number[] {
+  const key = bucketKey(userId);
   const cut = Date.now() - WINDOW_MS;
-  const arr = (failuresByUser.get(userId) || []).filter(x => x > cut);
-  if (arr.length) failuresByUser.set(userId, arr); else failuresByUser.delete(userId);
+  const arr = (failuresByUser.get(key) || []).filter(x => x > cut);
+  if (arr.length) failuresByUser.set(key, arr); else failuresByUser.delete(key);
   return arr;
 }
 function recordFailure(userId: number) {
-  if (!failuresByUser.has(userId) && failuresByUser.size >= MAX_BUCKETS) {
-    for (const id of [...failuresByUser.keys()]) recentFailures(id);
+  const key = bucketKey(userId);
+  if (!failuresByUser.has(key) && failuresByUser.size >= MAX_BUCKETS) {
+    const cut = Date.now() - WINDOW_MS;
+    for (const [k, arr] of [...failuresByUser]) {
+      const live = arr.filter(x => x > cut);
+      if (live.length) failuresByUser.set(k, live); else failuresByUser.delete(k);
+    }
     while (failuresByUser.size >= MAX_BUCKETS) {
       const oldest = failuresByUser.keys().next().value;
       if (oldest === undefined) break;
       failuresByUser.delete(oldest);
     }
   }
-  failuresByUser.set(userId, [...recentFailures(userId), Date.now()]);
+  failuresByUser.set(key, [...recentFailures(userId), Date.now()]);
 }
 
 async function POST(req: Request) {
@@ -54,7 +64,7 @@ async function POST(req: Request) {
     recordFailure(userId);
     return fail('Password lama salah.', 400);
   }
-  failuresByUser.delete(userId);
+  failuresByUser.delete(bucketKey(userId));
   const hash = await bcrypt.hash(newPw, 10);
   await queryExec("UPDATE users SET password=?, session_version=COALESCE(session_version,0)+1 WHERE id=?", [hash, userId]);
   const fresh = await queryOne('SELECT id,username,name,role,session_version FROM users WHERE id=?', [userId]);

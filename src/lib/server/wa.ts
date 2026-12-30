@@ -3,6 +3,7 @@ import { renderReceipt } from './receipt';
 import { acquireLease, releaseLease } from './sync';
 import { jakartaPlusMinutes, nowJakarta, timeJakartaHHMM, todayJakarta } from './time';
 import { baileysConnected, baileysStatus, sendBaileysImage, sendBaileysText, startBaileys, stopBaileys } from './baileys';
+import { currentScope, scopeKey } from './tenant.ts';
 
 // WhatsApp hanya lewat Baileys langsung di Belink. Pastikan socket jalan
 // (mis. setelah restart). Tunggu sebentar hanya bila sesi lama mungkin
@@ -189,16 +190,20 @@ export async function queueInvoiceWhatsApp(invoice:any): Promise<{status:'antre'
 }
 
 // globalThis: modul ini ter-bundle dalam beberapa salinan (plugin + SSR).
-const waRt = (globalThis as typeof globalThis & { __belinkWaRuntime?: { queueBusy: boolean } }).__belinkWaRuntime ||= { queueBusy: false };
+// Flag sibuk per scope tenant: antrean tenant A yang sedang diproses
+// tidak menghalangi antrean tenant B (lease DB tetap per database
+// tenant masing-masing sebagai pagar antar-proses).
+const waBusy = (globalThis as typeof globalThis & { __belinkWaBusy?: Set<string> }).__belinkWaBusy ||= new Set<string>();
 export async function processWaQueue(force = false) {
-  if (waRt.queueBusy) return { success:false,message:'Proses antrean WA sedang berjalan.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
-  waRt.queueBusy = true;
-  // Lease DB menggantikan ketergantungan pada waRt.queueBusy in-memory saja:
+  const busyKey = scopeKey(currentScope());
+  if (waBusy.has(busyKey)) return { success:false,message:'Proses antrean WA sedang berjalan.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
+  waBusy.add(busyKey);
+  // Lease DB menggantikan ketergantungan pada flag sibuk in-memory saja:
   // instance lain tidak memproses antrean yang sama bersamaan (T8). Klaim
   // per baris (pending -> sending kondisional) tetap jadi pagar kedua.
   const leaseToken = await acquireLease('wa_queue', 30 * 60 * 1000).catch(() => null);
   if (!leaseToken) {
-    waRt.queueBusy = false;
+    waBusy.delete(busyKey);
     return { success:false,message:'Proses antrean WA sedang berjalan di instance lain.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
   }
   try {
@@ -286,6 +291,6 @@ export async function processWaQueue(force = false) {
     return { success:true,message:`WA: ${sent} terkirim, ${failed} gagal permanen, ${cancelled} dibatalkan.`,sent,failed,processed,cancelled };
   } finally {
     await releaseLease('wa_queue', leaseToken);
-    waRt.queueBusy=false;
+    waBusy.delete(busyKey);
   }
 }

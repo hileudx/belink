@@ -36,10 +36,15 @@ const routeDb = await import(dbUrl + '?salinan=route');
 const cronDb = await import(dbUrl + '?salinan=cron');
 // auth.ts asli dengan import db di-stub (pola test-auth-security.mjs).
 let authSrc = fs.readFileSync(path.join(repo, 'src/lib/server/auth.ts'), 'utf8');
-authSrc = authSrc.replace(
-  "import { queryExec, queryOne } from './db';",
-  'const queryExec = async () => ({ changes: 0 }); const queryOne = async () => null;',
-);
+authSrc = authSrc
+  .replace(
+    "import { queryExec, queryOne } from './db.ts';",
+    'const queryExec = async () => ({ changes: 0 }); const queryOne = async () => null;',
+  )
+  .replace(
+    "import { currentTenant, runWithTenant, tenantModeEnabled, type Tenant } from './tenant.ts';",
+    'const currentTenant = () => null; const runWithTenant = (_t, fn) => fn(); const tenantModeEnabled = () => false;',
+  );
 const authPath = path.join(tmp, 'auth.ts');
 fs.writeFileSync(authPath, authSrc);
 const auth = await import(pathToFileURL(authPath).href);

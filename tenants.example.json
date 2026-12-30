@@ -1,0 +1,20 @@
+{
+  "tenants": [
+    {
+      "slug": "irf",
+      "name": "IRF",
+      "domains": ["irf.example.com"],
+      "dataDir": "/var/lib/belink/irf",
+      "sessionSecret": "ganti-dengan-SESSION_SECRET-instance-irf",
+      "encryptionKey": "ganti-dengan-ENCRYPTION_KEY-instance-irf"
+    },
+    {
+      "slug": "rj",
+      "name": "RJ",
+      "domains": ["rj.example.com"],
+      "dataDir": "/var/lib/belink/rj",
+      "sessionSecret": "ganti-dengan-SESSION_SECRET-instance-rj",
+      "encryptionKey": "ganti-dengan-ENCRYPTION_KEY-instance-rj"
+    }
+  ]
+}

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as MainRouteImport } from './routes/_main'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as PanelRouteImport } from './routes/panel'
 import { Route as MainCronRouteImport } from './routes/_main/cron'
 import { Route as MainDashboardRouteImport } from './routes/_main/dashboard'
 import { Route as MainDatabaseRouteImport } from './routes/_main/database'
@@ -79,6 +80,11 @@ import { Route as ApiOltsIdRouteImport } from './routes/api/olts/$id'
 import { Route as ApiOltsDataRouteImport } from './routes/api/olts/data'
 import { Route as ApiPackagesIdRouteImport } from './routes/api/packages/$id'
 import { Route as ApiPackagesDataRouteImport } from './routes/api/packages/data'
+import { Route as ApiPanelLoginRouteImport } from './routes/api/panel/login'
+import { Route as ApiPanelLogoutRouteImport } from './routes/api/panel/logout'
+import { Route as ApiPanelMeRouteImport } from './routes/api/panel/me'
+import { Route as ApiPanelSetupRouteImport } from './routes/api/panel/setup'
+import { Route as ApiPanelTenantsRouteImport } from './routes/api/panel/tenants'
 import { Route as ApiProfileAppnameRouteImport } from './routes/api/profile/appname'
 import { Route as ApiProfileDataRouteImport } from './routes/api/profile/data'
 import { Route as ApiProfilePasswordRouteImport } from './routes/api/profile/password'
@@ -91,11 +97,16 @@ import { Route as ApiUnmanagedDataRouteImport } from './routes/api/unmanaged/dat
 import { Route as ApiUsersIdRouteImport } from './routes/api/users/$id'
 import { Route as ApiUsersDataRouteImport } from './routes/api/users/data'
 import { Route as AssetsImgNameRouteImport } from './routes/assets/img/$name'
+import { Route as ApiPanelTenantsSlugRouteImport } from './routes/api/panel/tenants/$slug'
 import { Route as ApiWaConnectDataRouteImport } from './routes/api/wa/connect/data'
 import { Route as ApiWaLogsDataRouteImport } from './routes/api/wa/logs/data'
 import { Route as ApiWaLogsResendRouteImport } from './routes/api/wa/logs/resend'
 import { Route as ApiWaSettingsDataRouteImport } from './routes/api/wa/settings/data'
 import { Route as ApiWaTemplatesDataRouteImport } from './routes/api/wa/templates/data'
+import { Route as ApiPanelTenantsSlugUsersRouteImport } from './routes/api/panel/tenants/$slug/users'
+import { Route as ApiPanelTenantsSlugDatabaseExportRouteImport } from './routes/api/panel/tenants/$slug/database/export'
+import { Route as ApiPanelTenantsSlugDatabaseImportRouteImport } from './routes/api/panel/tenants/$slug/database/import'
+import { Route as ApiPanelTenantsSlugUsersIdRouteImport } from './routes/api/panel/tenants/$slug/users/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -109,6 +120,11 @@ const MainRoute = MainRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PanelRoute = PanelRouteImport.update({
+  id: '/panel',
+  path: '/panel',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MainCronRoute = MainCronRouteImport.update({
@@ -447,6 +463,31 @@ const ApiPackagesDataRoute = ApiPackagesDataRouteImport.update({
   path: '/data',
   getParentRoute: () => ApiPackagesRoute,
 } as any)
+const ApiPanelLoginRoute = ApiPanelLoginRouteImport.update({
+  id: '/api/panel/login',
+  path: '/api/panel/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPanelLogoutRoute = ApiPanelLogoutRouteImport.update({
+  id: '/api/panel/logout',
+  path: '/api/panel/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPanelMeRoute = ApiPanelMeRouteImport.update({
+  id: '/api/panel/me',
+  path: '/api/panel/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPanelSetupRoute = ApiPanelSetupRouteImport.update({
+  id: '/api/panel/setup',
+  path: '/api/panel/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPanelTenantsRoute = ApiPanelTenantsRouteImport.update({
+  id: '/api/panel/tenants',
+  path: '/api/panel/tenants',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiProfileAppnameRoute = ApiProfileAppnameRouteImport.update({
   id: '/api/profile/appname',
   path: '/api/profile/appname',
@@ -507,6 +548,11 @@ const AssetsImgNameRoute = AssetsImgNameRouteImport.update({
   path: '/assets/img/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPanelTenantsSlugRoute = ApiPanelTenantsSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => ApiPanelTenantsRoute,
+} as any)
 const ApiWaConnectDataRoute = ApiWaConnectDataRouteImport.update({
   id: '/api/wa/connect/data',
   path: '/api/wa/connect/data',
@@ -532,10 +578,35 @@ const ApiWaTemplatesDataRoute = ApiWaTemplatesDataRouteImport.update({
   path: '/api/wa/templates/data',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPanelTenantsSlugUsersRoute =
+  ApiPanelTenantsSlugUsersRouteImport.update({
+    id: '/users',
+    path: '/users',
+    getParentRoute: () => ApiPanelTenantsSlugRoute,
+  } as any)
+const ApiPanelTenantsSlugDatabaseExportRoute =
+  ApiPanelTenantsSlugDatabaseExportRouteImport.update({
+    id: '/database/export',
+    path: '/database/export',
+    getParentRoute: () => ApiPanelTenantsSlugRoute,
+  } as any)
+const ApiPanelTenantsSlugDatabaseImportRoute =
+  ApiPanelTenantsSlugDatabaseImportRouteImport.update({
+    id: '/database/import',
+    path: '/database/import',
+    getParentRoute: () => ApiPanelTenantsSlugRoute,
+  } as any)
+const ApiPanelTenantsSlugUsersIdRoute =
+  ApiPanelTenantsSlugUsersIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => ApiPanelTenantsSlugUsersRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/panel': typeof PanelRoute
   '/cron': typeof MainCronRoute
   '/dashboard': typeof MainDashboardRoute
   '/database': typeof MainDatabaseRoute
@@ -600,6 +671,11 @@ export interface FileRoutesByFullPath {
   '/api/olts/data': typeof ApiOltsDataRoute
   '/api/packages/$id': typeof ApiPackagesIdRoute
   '/api/packages/data': typeof ApiPackagesDataRoute
+  '/api/panel/login': typeof ApiPanelLoginRoute
+  '/api/panel/logout': typeof ApiPanelLogoutRoute
+  '/api/panel/me': typeof ApiPanelMeRoute
+  '/api/panel/setup': typeof ApiPanelSetupRoute
+  '/api/panel/tenants': typeof ApiPanelTenantsRouteWithChildren
   '/api/profile/appname': typeof ApiProfileAppnameRoute
   '/api/profile/data': typeof ApiProfileDataRoute
   '/api/profile/password': typeof ApiProfilePasswordRoute
@@ -615,15 +691,21 @@ export interface FileRoutesByFullPath {
   '/customers/': typeof MainCustomersIndexRoute
   '/invoices/': typeof MainInvoicesIndexRoute
   '/wa/': typeof MainWaIndexRoute
+  '/api/panel/tenants/$slug': typeof ApiPanelTenantsSlugRouteWithChildren
   '/api/wa/connect/data': typeof ApiWaConnectDataRoute
   '/api/wa/logs/data': typeof ApiWaLogsDataRoute
   '/api/wa/logs/resend': typeof ApiWaLogsResendRoute
   '/api/wa/settings/data': typeof ApiWaSettingsDataRoute
   '/api/wa/templates/data': typeof ApiWaTemplatesDataRoute
+  '/api/panel/tenants/$slug/users': typeof ApiPanelTenantsSlugUsersRouteWithChildren
+  '/api/panel/tenants/$slug/database/export': typeof ApiPanelTenantsSlugDatabaseExportRoute
+  '/api/panel/tenants/$slug/database/import': typeof ApiPanelTenantsSlugDatabaseImportRoute
+  '/api/panel/tenants/$slug/users/$id': typeof ApiPanelTenantsSlugUsersIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/panel': typeof PanelRoute
   '/cron': typeof MainCronRoute
   '/dashboard': typeof MainDashboardRoute
   '/database': typeof MainDatabaseRoute
@@ -688,6 +770,11 @@ export interface FileRoutesByTo {
   '/api/olts/data': typeof ApiOltsDataRoute
   '/api/packages/$id': typeof ApiPackagesIdRoute
   '/api/packages/data': typeof ApiPackagesDataRoute
+  '/api/panel/login': typeof ApiPanelLoginRoute
+  '/api/panel/logout': typeof ApiPanelLogoutRoute
+  '/api/panel/me': typeof ApiPanelMeRoute
+  '/api/panel/setup': typeof ApiPanelSetupRoute
+  '/api/panel/tenants': typeof ApiPanelTenantsRouteWithChildren
   '/api/profile/appname': typeof ApiProfileAppnameRoute
   '/api/profile/data': typeof ApiProfileDataRoute
   '/api/profile/password': typeof ApiProfilePasswordRoute
@@ -703,17 +790,23 @@ export interface FileRoutesByTo {
   '/customers': typeof MainCustomersIndexRoute
   '/invoices': typeof MainInvoicesIndexRoute
   '/wa': typeof MainWaIndexRoute
+  '/api/panel/tenants/$slug': typeof ApiPanelTenantsSlugRouteWithChildren
   '/api/wa/connect/data': typeof ApiWaConnectDataRoute
   '/api/wa/logs/data': typeof ApiWaLogsDataRoute
   '/api/wa/logs/resend': typeof ApiWaLogsResendRoute
   '/api/wa/settings/data': typeof ApiWaSettingsDataRoute
   '/api/wa/templates/data': typeof ApiWaTemplatesDataRoute
+  '/api/panel/tenants/$slug/users': typeof ApiPanelTenantsSlugUsersRouteWithChildren
+  '/api/panel/tenants/$slug/database/export': typeof ApiPanelTenantsSlugDatabaseExportRoute
+  '/api/panel/tenants/$slug/database/import': typeof ApiPanelTenantsSlugDatabaseImportRoute
+  '/api/panel/tenants/$slug/users/$id': typeof ApiPanelTenantsSlugUsersIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_main': typeof MainRouteWithChildren
   '/login': typeof LoginRoute
+  '/panel': typeof PanelRoute
   '/_main/cron': typeof MainCronRoute
   '/_main/dashboard': typeof MainDashboardRoute
   '/_main/database': typeof MainDatabaseRoute
@@ -778,6 +871,11 @@ export interface FileRoutesById {
   '/api/olts/data': typeof ApiOltsDataRoute
   '/api/packages/$id': typeof ApiPackagesIdRoute
   '/api/packages/data': typeof ApiPackagesDataRoute
+  '/api/panel/login': typeof ApiPanelLoginRoute
+  '/api/panel/logout': typeof ApiPanelLogoutRoute
+  '/api/panel/me': typeof ApiPanelMeRoute
+  '/api/panel/setup': typeof ApiPanelSetupRoute
+  '/api/panel/tenants': typeof ApiPanelTenantsRouteWithChildren
   '/api/profile/appname': typeof ApiProfileAppnameRoute
   '/api/profile/data': typeof ApiProfileDataRoute
   '/api/profile/password': typeof ApiProfilePasswordRoute
@@ -793,17 +891,23 @@ export interface FileRoutesById {
   '/_main/customers/': typeof MainCustomersIndexRoute
   '/_main/invoices/': typeof MainInvoicesIndexRoute
   '/_main/wa/': typeof MainWaIndexRoute
+  '/api/panel/tenants/$slug': typeof ApiPanelTenantsSlugRouteWithChildren
   '/api/wa/connect/data': typeof ApiWaConnectDataRoute
   '/api/wa/logs/data': typeof ApiWaLogsDataRoute
   '/api/wa/logs/resend': typeof ApiWaLogsResendRoute
   '/api/wa/settings/data': typeof ApiWaSettingsDataRoute
   '/api/wa/templates/data': typeof ApiWaTemplatesDataRoute
+  '/api/panel/tenants/$slug/users': typeof ApiPanelTenantsSlugUsersRouteWithChildren
+  '/api/panel/tenants/$slug/database/export': typeof ApiPanelTenantsSlugDatabaseExportRoute
+  '/api/panel/tenants/$slug/database/import': typeof ApiPanelTenantsSlugDatabaseImportRoute
+  '/api/panel/tenants/$slug/users/$id': typeof ApiPanelTenantsSlugUsersIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/login'
+    | '/panel'
     | '/cron'
     | '/dashboard'
     | '/database'
@@ -868,6 +972,11 @@ export interface FileRouteTypes {
     | '/api/olts/data'
     | '/api/packages/$id'
     | '/api/packages/data'
+    | '/api/panel/login'
+    | '/api/panel/logout'
+    | '/api/panel/me'
+    | '/api/panel/setup'
+    | '/api/panel/tenants'
     | '/api/profile/appname'
     | '/api/profile/data'
     | '/api/profile/password'
@@ -883,15 +992,21 @@ export interface FileRouteTypes {
     | '/customers/'
     | '/invoices/'
     | '/wa/'
+    | '/api/panel/tenants/$slug'
     | '/api/wa/connect/data'
     | '/api/wa/logs/data'
     | '/api/wa/logs/resend'
     | '/api/wa/settings/data'
     | '/api/wa/templates/data'
+    | '/api/panel/tenants/$slug/users'
+    | '/api/panel/tenants/$slug/database/export'
+    | '/api/panel/tenants/$slug/database/import'
+    | '/api/panel/tenants/$slug/users/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/login'
+    | '/panel'
     | '/cron'
     | '/dashboard'
     | '/database'
@@ -956,6 +1071,11 @@ export interface FileRouteTypes {
     | '/api/olts/data'
     | '/api/packages/$id'
     | '/api/packages/data'
+    | '/api/panel/login'
+    | '/api/panel/logout'
+    | '/api/panel/me'
+    | '/api/panel/setup'
+    | '/api/panel/tenants'
     | '/api/profile/appname'
     | '/api/profile/data'
     | '/api/profile/password'
@@ -971,16 +1091,22 @@ export interface FileRouteTypes {
     | '/customers'
     | '/invoices'
     | '/wa'
+    | '/api/panel/tenants/$slug'
     | '/api/wa/connect/data'
     | '/api/wa/logs/data'
     | '/api/wa/logs/resend'
     | '/api/wa/settings/data'
     | '/api/wa/templates/data'
+    | '/api/panel/tenants/$slug/users'
+    | '/api/panel/tenants/$slug/database/export'
+    | '/api/panel/tenants/$slug/database/import'
+    | '/api/panel/tenants/$slug/users/$id'
   id:
     | '__root__'
     | '/'
     | '/_main'
     | '/login'
+    | '/panel'
     | '/_main/cron'
     | '/_main/dashboard'
     | '/_main/database'
@@ -1045,6 +1171,11 @@ export interface FileRouteTypes {
     | '/api/olts/data'
     | '/api/packages/$id'
     | '/api/packages/data'
+    | '/api/panel/login'
+    | '/api/panel/logout'
+    | '/api/panel/me'
+    | '/api/panel/setup'
+    | '/api/panel/tenants'
     | '/api/profile/appname'
     | '/api/profile/data'
     | '/api/profile/password'
@@ -1060,17 +1191,23 @@ export interface FileRouteTypes {
     | '/_main/customers/'
     | '/_main/invoices/'
     | '/_main/wa/'
+    | '/api/panel/tenants/$slug'
     | '/api/wa/connect/data'
     | '/api/wa/logs/data'
     | '/api/wa/logs/resend'
     | '/api/wa/settings/data'
     | '/api/wa/templates/data'
+    | '/api/panel/tenants/$slug/users'
+    | '/api/panel/tenants/$slug/database/export'
+    | '/api/panel/tenants/$slug/database/import'
+    | '/api/panel/tenants/$slug/users/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   MainRoute: typeof MainRouteWithChildren
   LoginRoute: typeof LoginRoute
+  PanelRoute: typeof PanelRoute
   ApiCronRoute: typeof ApiCronRouteWithChildren
   ApiCustomersRoute: typeof ApiCustomersRouteWithChildren
   ApiDashboardRoute: typeof ApiDashboardRoute
@@ -1106,6 +1243,11 @@ export interface RootRouteChildren {
   ApiInvoicesDataRoute: typeof ApiInvoicesDataRoute
   ApiInvoicesExportRoute: typeof ApiInvoicesExportRoute
   ApiInvoicesMassdataRoute: typeof ApiInvoicesMassdataRoute
+  ApiPanelLoginRoute: typeof ApiPanelLoginRoute
+  ApiPanelLogoutRoute: typeof ApiPanelLogoutRoute
+  ApiPanelMeRoute: typeof ApiPanelMeRoute
+  ApiPanelSetupRoute: typeof ApiPanelSetupRoute
+  ApiPanelTenantsRoute: typeof ApiPanelTenantsRouteWithChildren
   ApiProfileAppnameRoute: typeof ApiProfileAppnameRoute
   ApiProfileDataRoute: typeof ApiProfileDataRoute
   ApiProfilePasswordRoute: typeof ApiProfilePasswordRoute
@@ -1141,6 +1283,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/panel': {
+      id: '/panel'
+      path: '/panel'
+      fullPath: '/panel'
+      preLoaderRoute: typeof PanelRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_main/cron': {
@@ -1612,6 +1761,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPackagesDataRouteImport
       parentRoute: typeof ApiPackagesRoute
     }
+    '/api/panel/login': {
+      id: '/api/panel/login'
+      path: '/api/panel/login'
+      fullPath: '/api/panel/login'
+      preLoaderRoute: typeof ApiPanelLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/panel/logout': {
+      id: '/api/panel/logout'
+      path: '/api/panel/logout'
+      fullPath: '/api/panel/logout'
+      preLoaderRoute: typeof ApiPanelLogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/panel/me': {
+      id: '/api/panel/me'
+      path: '/api/panel/me'
+      fullPath: '/api/panel/me'
+      preLoaderRoute: typeof ApiPanelMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/panel/setup': {
+      id: '/api/panel/setup'
+      path: '/api/panel/setup'
+      fullPath: '/api/panel/setup'
+      preLoaderRoute: typeof ApiPanelSetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/panel/tenants': {
+      id: '/api/panel/tenants'
+      path: '/api/panel/tenants'
+      fullPath: '/api/panel/tenants'
+      preLoaderRoute: typeof ApiPanelTenantsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/profile/appname': {
       id: '/api/profile/appname'
       path: '/api/profile/appname'
@@ -1696,6 +1880,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AssetsImgNameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/panel/tenants/$slug': {
+      id: '/api/panel/tenants/$slug'
+      path: '/$slug'
+      fullPath: '/api/panel/tenants/$slug'
+      preLoaderRoute: typeof ApiPanelTenantsSlugRouteImport
+      parentRoute: typeof ApiPanelTenantsRoute
+    }
     '/api/wa/connect/data': {
       id: '/api/wa/connect/data'
       path: '/api/wa/connect/data'
@@ -1730,6 +1921,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/wa/templates/data'
       preLoaderRoute: typeof ApiWaTemplatesDataRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/panel/tenants/$slug/users': {
+      id: '/api/panel/tenants/$slug/users'
+      path: '/users'
+      fullPath: '/api/panel/tenants/$slug/users'
+      preLoaderRoute: typeof ApiPanelTenantsSlugUsersRouteImport
+      parentRoute: typeof ApiPanelTenantsSlugRoute
+    }
+    '/api/panel/tenants/$slug/database/export': {
+      id: '/api/panel/tenants/$slug/database/export'
+      path: '/database/export'
+      fullPath: '/api/panel/tenants/$slug/database/export'
+      preLoaderRoute: typeof ApiPanelTenantsSlugDatabaseExportRouteImport
+      parentRoute: typeof ApiPanelTenantsSlugRoute
+    }
+    '/api/panel/tenants/$slug/database/import': {
+      id: '/api/panel/tenants/$slug/database/import'
+      path: '/database/import'
+      fullPath: '/api/panel/tenants/$slug/database/import'
+      preLoaderRoute: typeof ApiPanelTenantsSlugDatabaseImportRouteImport
+      parentRoute: typeof ApiPanelTenantsSlugRoute
+    }
+    '/api/panel/tenants/$slug/users/$id': {
+      id: '/api/panel/tenants/$slug/users/$id'
+      path: '/$id'
+      fullPath: '/api/panel/tenants/$slug/users/$id'
+      preLoaderRoute: typeof ApiPanelTenantsSlugUsersIdRouteImport
+      parentRoute: typeof ApiPanelTenantsSlugUsersRoute
     }
   }
 }
@@ -1884,10 +2103,54 @@ const ApiUsersRouteWithChildren = ApiUsersRoute._addFileChildren(
   ApiUsersRouteChildren,
 )
 
+interface ApiPanelTenantsSlugUsersRouteChildren {
+  ApiPanelTenantsSlugUsersIdRoute: typeof ApiPanelTenantsSlugUsersIdRoute
+}
+
+const ApiPanelTenantsSlugUsersRouteChildren: ApiPanelTenantsSlugUsersRouteChildren =
+  {
+    ApiPanelTenantsSlugUsersIdRoute: ApiPanelTenantsSlugUsersIdRoute,
+  }
+
+const ApiPanelTenantsSlugUsersRouteWithChildren =
+  ApiPanelTenantsSlugUsersRoute._addFileChildren(
+    ApiPanelTenantsSlugUsersRouteChildren,
+  )
+
+interface ApiPanelTenantsSlugRouteChildren {
+  ApiPanelTenantsSlugUsersRoute: typeof ApiPanelTenantsSlugUsersRouteWithChildren
+  ApiPanelTenantsSlugDatabaseExportRoute: typeof ApiPanelTenantsSlugDatabaseExportRoute
+  ApiPanelTenantsSlugDatabaseImportRoute: typeof ApiPanelTenantsSlugDatabaseImportRoute
+}
+
+const ApiPanelTenantsSlugRouteChildren: ApiPanelTenantsSlugRouteChildren = {
+  ApiPanelTenantsSlugUsersRoute: ApiPanelTenantsSlugUsersRouteWithChildren,
+  ApiPanelTenantsSlugDatabaseExportRoute:
+    ApiPanelTenantsSlugDatabaseExportRoute,
+  ApiPanelTenantsSlugDatabaseImportRoute:
+    ApiPanelTenantsSlugDatabaseImportRoute,
+}
+
+const ApiPanelTenantsSlugRouteWithChildren =
+  ApiPanelTenantsSlugRoute._addFileChildren(ApiPanelTenantsSlugRouteChildren)
+
+interface ApiPanelTenantsRouteChildren {
+  ApiPanelTenantsSlugRoute: typeof ApiPanelTenantsSlugRouteWithChildren
+}
+
+const ApiPanelTenantsRouteChildren: ApiPanelTenantsRouteChildren = {
+  ApiPanelTenantsSlugRoute: ApiPanelTenantsSlugRouteWithChildren,
+}
+
+const ApiPanelTenantsRouteWithChildren = ApiPanelTenantsRoute._addFileChildren(
+  ApiPanelTenantsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   MainRoute: MainRouteWithChildren,
   LoginRoute: LoginRoute,
+  PanelRoute: PanelRoute,
   ApiCronRoute: ApiCronRouteWithChildren,
   ApiCustomersRoute: ApiCustomersRouteWithChildren,
   ApiDashboardRoute: ApiDashboardRoute,
@@ -1923,6 +2186,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiInvoicesDataRoute: ApiInvoicesDataRoute,
   ApiInvoicesExportRoute: ApiInvoicesExportRoute,
   ApiInvoicesMassdataRoute: ApiInvoicesMassdataRoute,
+  ApiPanelLoginRoute: ApiPanelLoginRoute,
+  ApiPanelLogoutRoute: ApiPanelLogoutRoute,
+  ApiPanelMeRoute: ApiPanelMeRoute,
+  ApiPanelSetupRoute: ApiPanelSetupRoute,
+  ApiPanelTenantsRoute: ApiPanelTenantsRouteWithChildren,
   ApiProfileAppnameRoute: ApiProfileAppnameRoute,
   ApiProfileDataRoute: ApiProfileDataRoute,
   ApiProfilePasswordRoute: ApiProfilePasswordRoute,

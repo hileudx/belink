@@ -51,11 +51,21 @@ const routerOS = (router) => ({
   },
 });
 `;
+// Tenant di-stub sebagai mode satu tenant (legacy): scope null,
+// kunci lock 'legacy:<router_id>', perilaku persis sebelum multi-tenant.
+const tenantStub = `
+type TenantScope = any;
+const currentScope = () => null;
+const scopeKey = (scope) => scope ? 'tenant:' + scope.slug : 'legacy';
+const runWithScope = (scope, fn) => fn();
+const tenantScopes = () => [null];
+`;
 src = src
   .replace("import { queryAll, queryOne } from './db';", stub)
   .replace("import { routerOS, rosTrap } from './routeros';", '')
+  .replace("import { currentScope, runWithScope, scopeKey, tenantScopes, type TenantScope } from './tenant';", tenantStub)
   .replace("import type { SessionUser } from './auth';", 'type SessionUser = any;');
-assert.ok(!src.includes("from './db'") && !src.includes("from './routeros'"), 'stub terpasang');
+assert.ok(!src.includes("from './db'") && !src.includes("from './routeros'") && !src.includes("from './tenant'"), 'stub terpasang');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'belink-remote-direct-test-'));
 const modPath = path.join(tmp, 'remote.ts');

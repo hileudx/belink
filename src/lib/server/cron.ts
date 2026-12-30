@@ -1,4 +1,5 @@
 import { getSetting, queryAll, queryExec, saveSetting } from './db';
+import { currentScope, runWithScope, scopeKey, tenantScopes, type TenantScope } from './tenant.ts';
 import { processWaQueue } from './wa';
 import { nowJakarta, todayJakarta } from './time';
 import { routerOS, rosTrap } from './routeros';
@@ -18,6 +19,9 @@ const defs = [
 // State scheduler di globalThis: bundle produksi memuat modul ini dalam
 // beberapa salinan (plugin Nitro + chunk SSR route), variabel modul
 // membuat guard start/running tidak saling terlihat antar salinan.
+// Set job berjalan dikunci per scope tenant ("tenant:<slug>:<job>"),
+// jadi job tenant A tidak menghalangi job yang sama di tenant B;
+// setting/lease/last_run tetap di database tenant masing-masing.
 type CronRuntime = {
   running: Set<string>;
   startedAt: string;
@@ -28,6 +32,9 @@ const rt: CronRuntime = (globalThis as typeof globalThis & { __belinkCronRuntime
 };
 const running = rt.running;
 const startedAt = rt.startedAt;
+function runningKey(scope: TenantScope, key: string) {
+  return `${scopeKey(scope)}:${key}`;
+}
 
 // Interval dibatasi 1-10080 menit (maks 7 hari); auto_isolir minimal
 // 60 menit agar tidak mengisolir berulang terlalu agresif.
@@ -128,13 +135,14 @@ async function autoIsolir() {
 
 export async function runCronJob(key: string) {
   if (!defs.some(d => d.key === key)) throw new Error('Job tidak ditemukan.');
-  if (running.has(key)) throw new Error('Job sedang berjalan.');
+  const runKey = runningKey(currentScope(), key);
+  if (running.has(runKey)) throw new Error('Job sedang berjalan.');
   // Lease DB (T8): dua instance tidak menjalankan job yang sama bersamaan.
   // TTL cukup longgar untuk job terlama (antrean WA dengan delay antar pesan).
   const ttlMs = key === 'wa_queue' ? 35 * 60 * 1000 : 15 * 60 * 1000;
   const token = await acquireLease(`cron:${key}`, ttlMs);
   if (!token) throw new Error('Job sedang berjalan.');
-  running.add(key);
+  running.add(runKey);
   try {
     // last_run ditulis saat mulai (bukan setelah selesai) agar scheduler
     // instance lain tidak memicu job yang sama selama job ini berjalan.
@@ -152,7 +160,7 @@ export async function runCronJob(key: string) {
     await setLast(key,'error',e?.message || String(e));
     throw e;
   } finally {
-    running.delete(key);
+    running.delete(runKey);
     await releaseLease(`cron:${key}`, token);
   }
 }
@@ -163,7 +171,7 @@ export async function getCronData() {
   for (const def of defs) {
     const cfg = await config(def);
     configs[def.key] = cfg;
-    const isRunning = running.has(def.key) || await leaseActive(`cron:${def.key}`);
+    const isRunning = running.has(runningKey(currentScope(), def.key)) || await leaseActive(`cron:${def.key}`);
     jobs.push({ key:def.key,name:def.name,enabled:cfg.enabled,interval:cfg.intervalMin,lastStatus:cfg.lastStatus,lastResult:cfg.lastResult,lastRun:cfg.lastRun,running:isRunning,nextRun:cfg.enabled?`tiap ${cfg.intervalMin} mnt`:'' });
   }
   const syncJobs = await getSyncJobsSummary();
@@ -178,22 +186,30 @@ export async function saveCronSettings(body: Record<string,any>) {
   }
 }
 
-async function schedulerTick() {
-  for (const def of defs) {
-    try {
-      const cfg = await config(def);
-      if (!cfg.enabled || running.has(def.key)) continue;
-      const last = Date.parse(cfg.lastRun.replace(' ','T') + '+07:00');
-      if (!cfg.lastRun || !Number.isFinite(last) || Date.now()-last >= cfg.intervalMin*60000) {
-        void runCronJob(def.key).catch(e => console.error('[cron]',def.key,e));
+async function schedulerTick(onlyScope?: TenantScope) {
+  // Satu penjadwal untuk semua tenant: tiap tenant dicek di dalam
+  // konteksnya sendiri (setting/last_run dari DB tenant itu), dan
+  // kegagalan membaca config satu tenant tidak menghalangi tenant lain.
+  const scopes = onlyScope !== undefined ? [onlyScope] : tenantScopes();
+  for (const scope of scopes) {
+    await runWithScope(scope, async () => {
+      for (const def of defs) {
+        try {
+          const cfg = await config(def);
+          if (!cfg.enabled || running.has(runningKey(scope, def.key))) continue;
+          const last = Date.parse(cfg.lastRun.replace(' ','T') + '+07:00');
+          if (!cfg.lastRun || !Number.isFinite(last) || Date.now()-last >= cfg.intervalMin*60000) {
+            void runCronJob(def.key).catch(e => console.error('[cron]', scope?.slug || 'legacy', def.key, e));
+          }
+        } catch (e) { console.error('[cron scheduler]', scope?.slug || 'legacy', e); }
       }
-    } catch (e) { console.error('[cron scheduler]',e); }
+    });
   }
 }
 
 export function startCronScheduler() {
   if (rt.scheduler) return;
-  rt.scheduler = setInterval(() => { void schedulerTick(); },30000);
+  rt.scheduler = setInterval(() => { void schedulerTick().catch(e => console.error('[cron scheduler]', e)); },30000);
   rt.scheduler.unref?.();
 }
 
@@ -204,9 +220,15 @@ export function stopCronScheduler() {
 
 // Setelah impor DB: hidupkan ulang penjadwal dan langsung cek job yang
 // jatuh tempo terhadap setting DB baru, tanpa menunggu tick 30 detik
-// berikutnya apalagi restart instance.
+// berikutnya apalagi restart instance. Hanya scope tenant yang baru
+// diimpor yang dicek sekarang; tenant lain tetap jadwal tick biasa.
 export function refreshCronScheduler() {
+  const scope = currentScope();
   stopCronScheduler();
   startCronScheduler();
-  void schedulerTick();
+  // Tenant nonaktif tidak ikut background: impor DB tenant nonaktif
+  // dari panel tidak boleh membangunkan cron-nya. Job tenant itu baru
+  // jalan lagi setelah tenant diaktifkan (tick biasa).
+  if (scope && !scope.active) return;
+  void schedulerTick(scope).catch(e => console.error('[cron scheduler]', scope?.slug || 'legacy', e));
 }

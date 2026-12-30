@@ -4,6 +4,7 @@ import path from 'node:path';
 import { queryExec, queryOne } from '@/lib/server/db';
 import { fail, ok, requireCap } from '@/lib/server/auth';
 import { applyPppoeRemove, enqueueSyncJob } from '@/lib/server/sync';
+import { currentUploadsDir } from '@/lib/server/tenant';
 
 async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const me = await requireCap(req, 'customers.delete');
@@ -40,7 +41,8 @@ async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
     if (photo.startsWith('/assets/img/')) {
       const name = path.basename(photo.split('?')[0]);
       if (name.startsWith('customer-')) {
-        const uploads = path.resolve(process.env.BELINK_DATA_DIR || path.join(process.cwd(),'data'),'uploads');
+        // Hanya file di folder uploads tenant aktif yang dihapus.
+        const uploads = currentUploadsDir();
         await fs.unlink(path.join(uploads,name)).catch(()=>{});
       }
     }
