@@ -30,7 +30,9 @@ async function GET(req: Request) {
 
   const perPage = 25;
   let page = Math.max(1, Math.trunc(Number(sp.get('page') || 1)) || 1);
-  const count = await queryOne('SELECT COUNT(*) as c' + fromSql + whereSql, params);
+  // COUNT tanpa JOIN pelanggan bila tidak mencari nama: JOIN hanya
+  // dibutuhkan klausa pencarian (audit optimasi 2026-12-30).
+  const count = await queryOne('SELECT COUNT(*) as c' + (q ? fromSql : ' FROM wa_logs l') + whereSql, params);
   const total = Number(count?.c || 0);
   page = Math.min(page, Math.max(1, Math.ceil(total / perPage)));
 
