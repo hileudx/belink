@@ -3,7 +3,9 @@
 //   node scripts/backup-semua-db.mjs [folder-tujuan]
 //   npm run backup -- /path/ke/folder-backup
 //
-// Mode multi-tenant (BELINK_TENANTS_FILE terisi): backup database
+// Mode multi-tenant (BELINK_PANEL_DOMAIN terisi, registry bawaan di
+// folder data; atau BELINK_TENANTS_FILE menunjuk registry lain):
+// backup database
 // SEMUA tenant dalam satu perintah — satu folder bertanggal berisi
 // <slug>.sqlite per tenant + manifest.json. Mode satu tenant: satu
 // file belink.sqlite dari BELINK_DATA_DIR (default ./data).
@@ -35,7 +37,12 @@ function stampJakarta() {
 }
 
 function daftarTarget() {
-  const registryFile = process.env.BELINK_TENANTS_FILE?.trim();
+  // Sama seperti aplikasi: domain panel terisi = mode multi-tenant,
+  // registry bawaan <BELINK_DATA_DIR atau ./data>/tenants.json.
+  const registryFile = process.env.BELINK_TENANTS_FILE?.trim()
+    || (process.env.BELINK_PANEL_DOMAIN?.trim()
+      ? path.join(path.resolve(process.env.BELINK_DATA_DIR || path.join(process.cwd(), 'data')), 'tenants.json')
+      : '');
   if (registryFile) {
     const file = path.resolve(registryFile);
     let parsed;
@@ -45,8 +52,11 @@ function daftarTarget() {
       throw new Error(`Registry tenant ${file} tidak bisa dibaca: ${e?.message || e}`);
     }
     const list = Array.isArray(parsed) ? parsed : parsed?.tenants;
-    if (!Array.isArray(list) || list.length === 0) {
+    if (!Array.isArray(list)) {
       throw new Error(`Registry tenant ${file} tidak berisi daftar "tenants".`);
+    }
+    if (list.length === 0) {
+      throw new Error(`Registry tenant ${file} masih kosong: belum ada tenant, tidak ada database yang dibackup. Tambah tenant dari panel dulu.`);
     }
     const baseDir = path.dirname(file);
     return list.map((entry) => {
