@@ -1,8 +1,11 @@
 // Tes panel pengatur keseluruhan (multi-tenant Opsi A tahap panel):
 //
-// - Panel hanya hidup di domain khusus BELINK_PANEL_DOMAIN; domain
-//   tenant tidak bisa membuka panel, domain panel tidak bisa membuka
-//   halaman/API tenant. Mode satu tenant (legacy): panel 404.
+// - Panel hidup cukup dengan mengisi domain khusus
+//   BELINK_PANEL_DOMAIN: registry dibuat otomatis kosong, setup
+//   superadmin dari panel, tenant pertama ditambah dari panel —
+//   tanpa file tenants manual. Domain tenant tidak bisa membuka
+//   panel, domain panel tidak bisa membuka halaman/API tenant.
+//   Mode satu tenant (legacy, panel domain kosong): panel 404.
 // - Tidak ada akun superadmin panel di .env: pertama dibuka setup
 //   buat akun di panel itu sendiri, sesudah itu setup terkunci (409),
 //   login hanya akun itu. Cookie panel != cookie tenant dua arah.
@@ -579,13 +582,68 @@ try {
     await srv.stop();
   }
 
-  // Legacy (satu tenant): panel tidak ada, perilaku lama utuh.
+  // Panel dari awal: HANYA BELINK_PANEL_DOMAIN diisi, tanpa
+  // BELINK_TENANTS_FILE dan tanpa file tenants manual. Registry
+  // dibuat otomatis kosong di folder data, setup superadmin dari
+  // panel, tenant pertama ditambah dari panel dan bisa login.
+  const freshDir = path.join(tmp, 'panel-awal-data');
+  const fresh = startServer({
+    BELINK_TENANTS_FILE: null,
+    BELINK_PANEL_DOMAIN: panelHost,
+    BELINK_DATA_DIR: freshDir,
+    SESSION_SECRET: 'secret-legacy-dummy-0123456789',
+    BELINK_WA_BAILEYS_MOCK: 'connected',
+  });
+  try {
+    await fresh.ready(panelHost, '/panel');
+    eq((await fresh.req({ host: panelHost, path: '/panel' })).status, 200,
+      'panel terbuka dari awal hanya dengan domain panel');
+    eq((await fresh.req({ host: 'belum-ada.example.com', path: '/login' })).status, 404,
+      'belum ada tenant: domain lain 404');
+    const freshMe = await fresh.req({ host: panelHost, path: '/api/panel/me' });
+    eq(freshMe.json.setupDone, false, 'panel awal belum di-setup');
+    assert.ok(fs.existsSync(path.join(freshDir, 'tenants.json')), 'registry dibuat otomatis');
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(freshDir, 'tenants.json'), 'utf8')),
+      { tenants: [] }, 'registry awal kosong');
+    const freshSetup = await fresh.req({
+      host: panelHost, path: '/api/panel/setup', method: 'POST',
+      body: { username: 'tuan', password: 'password-panel-dummy', confirmPassword: 'password-panel-dummy' },
+    });
+    eq(freshSetup.status, 200, `setup panel awal: ${freshSetup.text}`);
+    const freshCookie = cookieOf(freshSetup);
+    const freshList = await fresh.req({ host: panelHost, path: '/api/panel/tenants', cookie: freshCookie });
+    eq(freshList.status, 200, `daftar tenant awal: ${freshList.text}`);
+    eq(freshList.json.total.tenant, 0, 'belum ada tenant di panel awal');
+    const freshAdd = await fresh.req({
+      host: panelHost, path: '/api/panel/tenants', method: 'POST', cookie: freshCookie,
+      body: {
+        name: 'Tenant Pertama', slug: 'pertama', domains: 'pertama.example.com',
+        adminUsername: 'admin', adminPassword: 'password-pertama-dummy',
+      },
+    });
+    eq(freshAdd.status, 200, `tambah tenant pertama dari panel: ${freshAdd.text}`);
+    assert.ok(fs.existsSync(path.join(freshDir, 'pertama', 'belink.sqlite')),
+      'database tenant pertama dibuat di folder data');
+    eq(JSON.parse(fs.readFileSync(path.join(freshDir, 'tenants.json'), 'utf8')).tenants.length, 1,
+      'registry otomatis kini berisi tenant pertama');
+    eq((await fresh.req({
+      host: 'pertama.example.com', path: '/api/auth/login', method: 'POST',
+      body: { username: 'admin', password: 'password-pertama-dummy' },
+    })).status, 200, 'tenant pertama bisa login di domainnya');
+    eq((await fresh.req({ host: 'pertama.example.com', path: '/panel' })).status, 404,
+      'panel tidak hidup di domain tenant pertama');
+  } finally {
+    await fresh.stop();
+  }
+
+  // Legacy (satu tenant, panel domain kosong): panel tidak ada,
+  // perilaku lama utuh.
   const legacyDir = path.join(tmp, 'legacy-data');
   const legacy = startServer({
     BELINK_TENANTS_FILE: null,
-    BELINK_PANEL_DOMAIN: panelHost,
+    BELINK_PANEL_DOMAIN: null,
     BELINK_DATA_DIR: legacyDir,
-    SESSION_SECRET: 'secret-legacy-dummy-0123456789abcdef',
+    SESSION_SECRET: 'secret-legacy-dummy-0123456789',
     ADMIN_USERNAME: 'admin',
     ADMIN_PASSWORD: 'password-legacy-dummy',
     BELINK_WA_BAILEYS_MOCK: 'connected',
@@ -593,7 +651,7 @@ try {
   try {
     await legacy.ready('localhost');
     eq((await legacy.req({ host: 'localhost', path: '/panel' })).status, 404, 'panel 404 di mode satu tenant');
-    eq((await legacy.req({ host: panelHost, path: '/panel' })).status, 404, 'panel 404 di legacy walau domain panel diisi');
+    eq((await legacy.req({ host: panelHost, path: '/panel' })).status, 404, 'panel 404 di legacy tanpa domain panel');
     eq((await legacy.req({ host: 'localhost', path: '/api/panel/me' })).status, 404, 'API panel 404 di legacy');
     eq((await legacy.req({ host: 'localhost', path: '/api/panel/tenants/rj/database/export' })).status, 404,
       'ekspor DB panel 404 di legacy');
@@ -601,11 +659,13 @@ try {
       host: 'localhost', path: '/api/auth/login', method: 'POST',
       body: { username: 'admin', password: 'password-legacy-dummy' },
     })).status, 200, 'login legacy tetap jalan');
+    assert.ok(!fs.existsSync(path.join(legacyDir, 'tenants.json')),
+      'legacy tanpa panel domain tidak membuat registry');
   } finally {
     await legacy.stop();
   }
 
-  console.log(`test-tenant-panel: OK (${checks} pemeriksaan, setup sekali terkunci, pintu panel/tenant terpisah, legacy utuh)`);
+  console.log(`test-tenant-panel: OK (${checks} pemeriksaan, panel dari awal tanpa file tenants manual, setup sekali terkunci, pintu panel/tenant terpisah, legacy utuh)`);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

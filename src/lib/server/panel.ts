@@ -1,8 +1,13 @@
 // Panel pengatur keseluruhan Belink (di atas semua tenant).
 //
 // Pintunya benar-benar terpisah dari tenant:
-// - Panel hanya hidup di mode multi-tenant dan hanya di domain khusus
-//   BELINK_PANEL_DOMAIN (.env server). Domain tenant tidak bisa
+// - Panel hidup cukup dengan mengisi domain khusus
+//   BELINK_PANEL_DOMAIN (.env server): itu mengaktifkan mode
+//   multi-tenant, registry tenant dibuat otomatis kosong, dan tenant
+//   pertama ditambah dari panel — operator tidak membuat file
+//   tenants manual. BELINK_TENANTS_FILE tetap bisa diisi untuk
+//   menunjuk lokasi registry lain (cutover instance lama). Domain
+//   tenant tidak bisa
 //   membuka panel; domain panel tidak bisa membuka halaman tenant
 //   (middleware di src/start.ts + cek ulang di requirePanel).
 // - Akun superadmin panel TIDAK ada di .env sama sekali. Pertama kali
@@ -40,7 +45,7 @@ import { checkSameOrigin, fail, parsePermissions, permissionDefs, validRoles } f
 import { ensureDb, getSetting, queryAll, queryExec, queryOne } from './db.ts';
 import {
   isPanelHost, listTenants, normalizeHost, panelDomain, readRegistryRaw,
-  registryDir, runWithTenant, tenantModeEnabled, writeRegistryRaw,
+  registryDir, runWithTenant, writeRegistryRaw,
   type Tenant,
 } from './tenant.ts';
 import { baileysConnected, startBaileys, stopBaileys } from './baileys.ts';
@@ -68,7 +73,8 @@ function panelFile(): string | null {
 }
 
 export function panelEnabled(): boolean {
-  return tenantModeEnabled() && !!panelDomain();
+  // Domain panel terisi = mode multi-tenant + panel dari awal.
+  return !!panelDomain();
 }
 
 // Akun superadmin panel yang sudah dibuat, atau null bila panel belum

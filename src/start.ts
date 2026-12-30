@@ -13,8 +13,11 @@ const securityHeaders = createMiddleware().server(async ({ next }) => {
 })
 
 // Resolusi tenant dari domain (multi-tenant Opsi A tahap fondasi).
-// Tanpa BELINK_TENANTS_FILE middleware ini lewat begitu saja (satu
-// tenant seperti sebelumnya). Di mode tenant: Host dicocokkan ke
+// Tanpa BELINK_PANEL_DOMAIN dan tanpa BELINK_TENANTS_FILE middleware
+// ini lewat begitu saja (satu tenant seperti sebelumnya). Mengisi
+// BELINK_PANEL_DOMAIN saja sudah mengaktifkan mode tenant + panel
+// (registry dibuat otomatis kosong, tenant ditambah dari panel).
+// Di mode tenant: Host dicocokkan ke
 // registry, konteks tenant dipasang untuk seluruh request, dan domain
 // tidak dikenal dijawab 404 — tidak ada fallback tenant default.
 // Domain panel (BELINK_PANEL_DOMAIN) adalah pintu terpisah di atas
@@ -27,7 +30,7 @@ const tenantMiddleware = createMiddleware().server(async ({ request, next }) => 
   const pathname = new URL(request.url).pathname
   const isPanelPath = pathname === '/panel' || pathname.startsWith('/api/panel/')
   if (!tenantModeEnabled()) {
-    // Mode satu tenant (legacy) tidak berubah: panel tidak ada.
+    // Mode satu tenant (legacy, panel domain kosong): panel tidak ada.
     if (isPanelPath) return new Response('Tidak ditemukan', { status: 404 })
     return next()
   }

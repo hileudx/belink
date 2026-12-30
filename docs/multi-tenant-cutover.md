@@ -2,10 +2,27 @@
 
 Satu proses Belink melayani beberapa tenant. Database **tetap per
 tenant** (file SQLite, folder `uploads/`, sesi Baileys, dan secret
-masing-masing), tenant dikenali dari domain. Tanpa
-`BELINK_TENANTS_FILE` Belink berperilaku persis seperti sebelumnya
-(satu tenant dari `.env`) — mode tenant hanya aktif bila file registry
-diisi.
+masing-masing), tenant dikenali dari domain.
+
+Dua cara mengaktifkan:
+
+1. **Dari awal lewat panel (tanpa file tenants manual):** cukup isi
+   `BELINK_PANEL_DOMAIN` di `.env`, arahkan domain panel ke port
+   Belink, restart, buka panel, buat akun superadmin panel, lalu
+   tambah tenant pertama dari panel. Registry dibuat otomatis kosong
+   di `<BELINK_DATA_DIR atau ./data>/tenants.json` (izin 600), folder
+   data tenant baru dibuat di sampingnya. Ini cara untuk instance
+   baru/kosong.
+2. **Cutover instance lama (panduan ini):** `BELINK_TENANTS_FILE`
+   menunjuk registry yang disiapkan dari folder data + secret
+   instance lama, supaya data dan sesi tenant lama terbawa.
+
+Tanpa `BELINK_PANEL_DOMAIN` dan tanpa `BELINK_TENANTS_FILE` Belink
+berperilaku persis seperti sebelumnya (satu tenant dari `.env`,
+panel tidak ada). Mengisi domain panel di instance satu tenant yang
+sudah jalan berarti beralih ke mode multi-tenant: database lama
+tidak otomatis jadi tenant — tambah tenant dari panel, lalu impor
+file DB lama ke tenant itu dari panel bila datanya mau diteruskan.
 
 Contoh di panduan ini: dua instance lama `belink-irf` dan `belink-rj`
 di satu server, digabung jadi satu proses `belink`. Ganti nama
@@ -74,9 +91,11 @@ Aturan registry:
 
 ```
 PORT=<port bebas, mis. 8080>
-BELINK_TENANTS_FILE=/var/lib/belink/tenants.json
-# Domain khusus panel pengatur keseluruhan (opsional, kosong = panel mati):
+# Domain khusus panel: mengisi ini saja sudah mengaktifkan mode
+# multi-tenant + panel (registry otomatis). Untuk cutover, registry
+# disiapkan manual di lokasi ini:
 BELINK_PANEL_DOMAIN=panel.example.com
+BELINK_TENANTS_FILE=/var/lib/belink/tenants.json
 # Hanya bila di belakang reverse proxy tepercaya yang menimpa header:
 TRUST_PROXY=1
 COOKIE_SECURE=1
@@ -305,9 +324,13 @@ login, lalu matikan dan hapus `ADMIN_PASSWORD`. Jangan menaruh
 - **`EADDRINUSE`**: port proses baru masih dipakai instance lama
   yang belum berhenti, atau port pilihan bentrok proses lain.
 - **Panel 404 / tidak bisa dibuka**: `BELINK_PANEL_DOMAIN` belum
-  diisi, domain panel belum diarahkan ke port proses Belink, atau
-  panel dibuka dari domain tenant (memang ditolak). Panel hanya
-  hidup di mode multi-tenant.
+  diisi (panel domain kosong + tanpa `BELINK_TENANTS_FILE` = satu
+  tenant legacy, panel memang tidak ada), domain panel belum
+  diarahkan ke port proses Belink, atau panel dibuka dari domain
+  tenant (memang ditolak). Cukup isi domain panel dan restart:
+  registry dibuat otomatis, tidak perlu membuat file tenants manual.
+  Bila `BELINK_TENANTS_FILE` terisi, pastikan menunjuk **file**
+  `tenants.json`, bukan folder.
 - **Lupa password panel**: hapus `panel.json` di folder registry di
   server, buka panel, setup akun superadmin panel ulang.
 - **Cron tidak jalan**: cek `pm2 logs belink`, pastikan hanya satu

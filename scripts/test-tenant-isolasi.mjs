@@ -2,8 +2,10 @@
 // domain, konteks AsyncLocalStorage, runtime DB per tenant.
 // Bukti yang dituntut audit: dua DB dummy, request ke dua domain
 // membaca data masing-masing, domain asing tidak dapat tenant,
-// query tanpa konteks error keras, dan mode satu tenant (tanpa
-// BELINK_TENANTS_FILE) berperilaku seperti sebelumnya.
+// query tanpa konteks error keras, panel domain saja mengaktifkan
+// mode tenant dengan registry otomatis kosong (tenant pertama dari
+// panel, tanpa file tenants manual), dan mode satu tenant (tanpa
+// panel domain dan tanpa BELINK_TENANTS_FILE) seperti sebelumnya.
 // Jalankan: node scripts/test-tenant-isolasi.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -29,6 +31,7 @@ delete process.env.TURSO_DATABASE_URL;
 delete process.env.DATABASE_URL;
 delete process.env.SUPABASE_DB_URL;
 delete process.env.ADMIN_PASSWORD;
+delete process.env.BELINK_PANEL_DOMAIN;
 
 try {
   const tenant = await import(pathToFileURL(path.join(repo, 'src/lib/server/tenant.ts')).href);
@@ -111,6 +114,34 @@ try {
   process.env.BELINK_TENANTS_FILE = path.join(tmp, 'tidak-ada.json');
   assert.throws(() => tenant.listTenants(), /tidak ditemukan/);
 
+  // Panel dari awal: hanya BELINK_PANEL_DOMAIN diisi, tanpa file
+  // tenants manual. Registry bawaan dibuat otomatis kosong di folder
+  // data, mode tenant aktif, belum ada tenant yang bisa dibuka.
+  delete process.env.BELINK_TENANTS_FILE;
+  const dirPanelAwal = path.join(tmp, 'panel-awal');
+  process.env.BELINK_DATA_DIR = dirPanelAwal;
+  process.env.BELINK_PANEL_DOMAIN = 'panel.example.com';
+  assert.equal(tenant.tenantModeEnabled(), true, 'panel domain saja mengaktifkan mode tenant');
+  assert.equal(tenant.panelDomain(), 'panel.example.com');
+  assert.equal(tenant.tenantsFile(), path.join(dirPanelAwal, 'tenants.json'));
+  assert.deepEqual(tenant.listTenants(), [], 'registry awal kosong, belum ada tenant');
+  assert.ok(fs.existsSync(path.join(dirPanelAwal, 'tenants.json')), 'registry dibuat otomatis');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dirPanelAwal, 'tenants.json'), 'utf8')), { tenants: [] });
+  assert.deepEqual(tenant.tenantScopes(), [], 'belum ada tenant = tidak ada background tenant');
+  assert.equal(tenant.resolveTenantByHost('panel.example.com'), null);
+  assert.equal(tenant.isPanelHost('panel.example.com'), true);
+  // BELINK_TENANTS_FILE eksplisit yang belum ada + panel domain:
+  // tetap dibuat otomatis kosong di path itu.
+  const registryEksplisit = path.join(tmp, 'baru', 'tenants.json');
+  process.env.BELINK_TENANTS_FILE = registryEksplisit;
+  assert.deepEqual(tenant.listTenants(), []);
+  assert.ok(fs.existsSync(registryEksplisit), 'registry eksplisit dibuat otomatis saat panel domain diisi');
+  // Path registry menunjuk folder = error keras yang jelas.
+  process.env.BELINK_TENANTS_FILE = tmp;
+  assert.throws(() => tenant.listTenants(), /adalah folder, bukan file/);
+  delete process.env.BELINK_TENANTS_FILE;
+  delete process.env.BELINK_PANEL_DOMAIN;
+
   // Mode satu tenant (tanpa registry): perilaku lama, DB dari
   // BELINK_DATA_DIR, query tanpa konteks jalan seperti sebelumnya.
   delete process.env.BELINK_TENANTS_FILE;
@@ -126,8 +157,9 @@ try {
   assert.equal(db.localSqlitePaths().dataDir, dirLegacy);
   assert.ok(fs.existsSync(path.join(dirLegacy, 'belink.sqlite')));
 
-  console.log('test-tenant-isolasi: OK (domain, isolasi DB, konteks kosong error, legacy utuh)');
+  console.log('test-tenant-isolasi: OK (domain, isolasi DB, konteks kosong error, panel dari awal registry otomatis, legacy utuh)');
 } finally {
   delete process.env.BELINK_TENANTS_FILE;
+  delete process.env.BELINK_PANEL_DOMAIN;
   fs.rmSync(tmp, { recursive: true, force: true });
 }

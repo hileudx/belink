@@ -79,12 +79,16 @@ check). `tenants.json`/`panel.json`/`.env`, folder uploads, dan sesi
 Baileys tidak ikut — backup secret-nya terpisah dan aman.
 
 Multi-tenant satu instance (database tetap per tenant, tenant dari
-domain) aktif hanya bila `BELINK_TENANTS_FILE` diisi; tanpa itu
-perilaku satu tenant seperti biasa. Panel pengatur keseluruhan
-(daftar/ringkasan/tambah/edit/nonaktif tenant + kelola pengguna
-tiap tenant + impor/ekspor database tiap tenant) hidup hanya di domain
-khusus `BELINK_PANEL_DOMAIN`; akun superadmin panel dibuat sekali
-dari halaman panel saat pertama dibuka, tidak ada di `.env`. Uji
+domain) aktif cukup dengan mengisi domain panel `BELINK_PANEL_DOMAIN`:
+registry tenant dibuat otomatis kosong di folder data, panel
+pengatur keseluruhan (daftar/ringkasan/tambah/edit/nonaktif tenant +
+kelola pengguna tiap tenant + impor/ekspor database tiap tenant)
+langsung bisa dibuka di domain itu, akun superadmin panel dibuat
+sekali dari halaman panel saat pertama dibuka (tidak ada di `.env`),
+dan tenant pertama ditambah dari panel. `BELINK_TENANTS_FILE` hanya
+opsional untuk menunjuk lokasi registry lain (cutover instance lama).
+Tanpa domain panel dan tanpa `BELINK_TENANTS_FILE`, perilaku satu
+tenant seperti biasa dan panel tidak ada. Uji
 bayangan, cutover dari dua instance lama, panel, dan rollback:
 lihat [docs/multi-tenant-cutover.md](docs/multi-tenant-cutover.md).
 
