@@ -140,7 +140,7 @@ export function checkSameOrigin(req: Request): Response | null {
   if (fetchSite === 'cross-site') return fail('Permintaan lintas situs ditolak.', 403);
   const origin = (req.headers.get('origin') || '').trim();
   if (!origin) return null;
-  let originHost = '';
+  let originHost: string;
   try { originHost = new URL(origin).host.toLowerCase(); } catch { return fail('Origin tidak valid.', 403); }
   const hosts = new Set<string>();
   const host = (req.headers.get('host') || '').trim().toLowerCase();

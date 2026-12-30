@@ -943,9 +943,9 @@ export async function importLocalSqlite(src: string, backupPath: string): Promis
       try {
         await installDbFile(backupPath, paths.dbPath, true);
       } catch (rollbackError) {
-        throw new Error(`Database impor gagal (${(e as Error)?.message || e}) dan pemulihan backup ikut gagal (${(rollbackError as Error)?.message || rollbackError}). Backup ada di ${backupPath}; pulihkan manual saat aplikasi berhenti.`);
+        throw new Error(`Database impor gagal (${(e as Error)?.message || e}) dan pemulihan backup ikut gagal (${(rollbackError as Error)?.message || rollbackError}). Backup ada di ${backupPath}; pulihkan manual saat aplikasi berhenti.`, { cause: rollbackError });
       }
-      throw new Error(`Database impor gagal dibuka (${(e as Error)?.message || e}). Database lama dipulihkan dari backup.`);
+      throw new Error(`Database impor gagal dibuka (${(e as Error)?.message || e}). Database lama dipulihkan dari backup.`, { cause: e });
     }
     // Lease cron/WA dan last_run di DB impor milik instance sumber:
     // lease aktifnya mengunci job sampai TTL habis (15-35 menit) dan
