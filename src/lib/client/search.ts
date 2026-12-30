@@ -3,7 +3,45 @@
 // parameter tak dikenal, sehingga link lama tetap kompatibel.
 type SearchInput = Record<string, unknown>;
 
-const teks = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+// Semua search param Belink adalah string (q, status, tab, page, id, …).
+// Serialisasi bawaan TanStack Router menebak tipe JSON: string "202"
+// ditulis ke URL sebagai q=%22202%22 supaya terbaca kembali sebagai string,
+// sedangkan halaman membaca URL mentah lewat URLSearchParams sehingga
+// kotak pencarian ikut menampilkan kutip/backslash ("\"202\"6").
+// Karena itu parse/stringify di sini polos ala URLSearchParams: nilai
+// tidak pernah ditebak jadi angka/boolean/JSON.
+const NILAI_LAMA_RUSAK = /^"(-?\d+(?:\.\d+)?|true|false|null)"(\d*)$/;
+
+export function parseSearchParams(searchStr: string): Record<string, string> {
+  const hasil: Record<string, string> = {};
+  for (const [k, v] of new URLSearchParams(searchStr)) {
+    // Sembuhkan URL lama yang sudah terlanjur berkutip dari serialisasi
+    // JSON (q="202", bahkan q="202"6 bila ketikan dilanjutkan), supaya
+    // tab yang sedang terbuka ikut bersih setelah refresh.
+    const rusak = NILAI_LAMA_RUSAK.exec(v);
+    hasil[k] = rusak ? rusak[1] + rusak[2] : v;
+  }
+  return hasil;
+}
+
+export function stringifySearchParams(search: Record<string, unknown>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(search)) {
+    if (v === undefined || v === null) continue;
+    if (Array.isArray(v)) {
+      for (const item of v) if (item !== undefined && item !== null) qs.append(k, String(item));
+    } else if (typeof v === 'object') {
+      qs.set(k, JSON.stringify(v));
+    } else {
+      qs.set(k, String(v));
+    }
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : '';
+}
+
+const teks = (v: unknown) =>
+  typeof v === 'string' && v ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : undefined;
 const pilihan = <T extends string>(v: unknown, allowed: readonly T[]) =>
   typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as T) : undefined;
 const halaman = (v: unknown) => {
