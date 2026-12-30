@@ -49,7 +49,7 @@ function daftarTarget() {
     try {
       parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
     } catch (e) {
-      throw new Error(`Registry tenant ${file} tidak bisa dibaca: ${e?.message || e}`);
+      throw new Error(`Registry tenant ${file} tidak bisa dibaca: ${e?.message || e}`, { cause: e });
     }
     const list = Array.isArray(parsed) ? parsed : parsed?.tenants;
     if (!Array.isArray(list)) {

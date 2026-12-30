@@ -225,7 +225,7 @@ export function listTenants(): Tenant[] | null {
   try {
     parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (err) {
-    throw new Error(`Registry tenant ${file} bukan JSON valid: ${(err as Error)?.message || err}`);
+    throw new Error(`Registry tenant ${file} bukan JSON valid: ${(err as Error)?.message || err}`, { cause: err });
   }
   const tenants = validateTenants(parsed, file);
   store.cacheFile = file;

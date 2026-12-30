@@ -87,7 +87,7 @@ export function panelAdmin(): PanelAdmin | null {
   try {
     parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (e: any) {
-    throw new Error(`panel.json rusak (${e?.message || e}). Perbaiki atau hapus file itu di server untuk setup ulang panel.`);
+    throw new Error(`panel.json rusak (${e?.message || e}). Perbaiki atau hapus file itu di server untuk setup ulang panel.`, { cause: e });
   }
   if (!parsed?.username || !parsed?.passwordHash || !parsed?.sessionSecret) {
     throw new Error('panel.json tidak lengkap. Perbaiki atau hapus file itu di server untuk setup ulang panel.');

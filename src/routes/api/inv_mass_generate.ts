@@ -85,9 +85,9 @@ async function POST(req: Request) {
       if (queued) waQueued++; else waSkip++;
     } catch { waFailed++; }
   }
-  let waInfo = '';
-  if (wantWA) waInfo = `, WA diantrekan: ${waQueued} (lewati ${waSkip})${waFailed ? `, gagal diantrekan: ${waFailed}` : ''}` + (waEnabled ? '' : ' — WhatsApp nonaktif, pesan terkirim setelah WA diaktifkan');
-  else waInfo = ', WA tidak diantrekan';
+  const waInfo = wantWA
+    ? `, WA diantrekan: ${waQueued} (lewati ${waSkip})${waFailed ? `, gagal diantrekan: ${waFailed}` : ''}` + (waEnabled ? '' : ' — WhatsApp nonaktif, pesan terkirim setelah WA diaktifkan')
+    : ', WA tidak diantrekan';
   const skipped = skippedNoPackage.length + skippedBadPrice.length;
   let skipInfo = '';
   if (skippedNoPackage.length) {

@@ -13,7 +13,7 @@ async function POST(req: Request) {
   // URL remote hanya http/https (tolak javascript:/data: dll yang bisa
   // jadi XSS saat dibuka dari tombol Remote), tanpa userinfo/fragment.
   if (url) {
-    let u: URL | null = null;
+    let u: URL | null;
     try { u = new URL(url); } catch { u = null; }
     if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password || u.hash)
       return fail('URL remote OLT tidak valid (harus http/https).', 400);

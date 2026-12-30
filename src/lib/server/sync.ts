@@ -343,7 +343,7 @@ export async function applyHotspotSetDisabled(voucherId: number, disabled: boole
 
 // ---------- Proses outbox ----------
 async function runSyncJob(job: any): Promise<SyncResult> {
-  let payload: any = {};
+  let payload: any;
   try { payload = JSON.parse(String(job.payload || '{}')); } catch { payload = {}; }
   switch (String(job.kind)) {
     case 'pppoe_ensure':
