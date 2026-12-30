@@ -46,9 +46,11 @@ export function validateUnmanagedSearch(search: SearchInput): UnmanagedSearch {
 }
 
 export type HotspotSearch = SearchInput & {
+  tab?: 'voucher' | 'buat' | 'batch';
   q?: string; status?: 'aktif' | 'nonaktif'; router_id?: string; page?: number;
 };
 export function validateHotspotSearch(search: SearchInput): HotspotSearch {
-  return { ...search, q: teks(search.q), status: pilihan(search.status, ['aktif', 'nonaktif'] as const),
+  return { ...search, tab: pilihan(search.tab, ['voucher', 'buat', 'batch'] as const),
+    q: teks(search.q), status: pilihan(search.status, ['aktif', 'nonaktif'] as const),
     router_id: teks(search.router_id), page: halaman(search.page) };
 }

@@ -18,9 +18,10 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
-import { Loader2, Printer, Copy, Download, Power, Ticket, Trash2 } from 'lucide-react';
+import { Loader2, Printer, Ticket, Trash2 } from 'lucide-react';
 import { rupiah, formatTanggal, formatTanggalWaktu } from '@/lib/client/format';
 import { MobileCard, MobileCards, MobileMeta } from '@/components/shared/ui';
+import CategoryTabs from '@/components/shared/CategoryTabs';
 
 function durasiLabel(v: any) {
   const s = String(v || '').trim().toLowerCase();
@@ -59,7 +60,10 @@ function batchNameFromVouchers(list: any[]) {
   return batchName({ nama_paket: first?.nama_paket, created_at: first?.created_at, jumlah: list?.length || 0 });
 }
 
-function VoucherCard({ v, appName }: any) {
+// Kartu voucher clean: nama paket, harga, kode, barcode saja.
+// Label Username/Password hanya muncul bila keduanya beda, supaya
+// pembeli tahu mana yang mana.
+function VoucherCard({ v }: any) {
   const single = String(v.username) === String(v.password);
   return (
     <div className="rounded-lg border-2 border-dashed border-primary/40 bg-card p-3 text-card-foreground print:border-neutral-400 print:bg-white print:text-black">
@@ -67,14 +71,8 @@ function VoucherCard({ v, appName }: any) {
         <span className="font-semibold leading-tight">{v.nama_paket || 'Voucher Hotspot'}</span>
         <Badge className="print:border print:border-neutral-400 print:bg-white print:text-black">{rupiah(v.harga)}</Badge>
       </div>
-      <div className="mt-0.5 text-xs text-muted-foreground print:text-neutral-600">
-        {[durasiLabel(v.durasi) ? `Masa berlaku ${durasiLabel(v.durasi)} sejak login pertama` : '', v.profile ? `Profile ${v.profile}` : '', v.router_name || ''].filter(Boolean).join(' • ')}
-      </div>
       {single ? (
-        <div className="mt-2">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground print:text-neutral-600">Kode Voucher</div>
-          <div className="font-mono text-xl font-bold tracking-[0.15em]">{v.username}</div>
-        </div>
+        <div className="mt-2 font-mono text-xl font-bold tracking-[0.15em]">{v.username}</div>
       ) : (
         <div className="mt-2 grid grid-cols-2 gap-2">
           <div>
@@ -88,10 +86,6 @@ function VoucherCard({ v, appName }: any) {
         </div>
       )}
       <div className="mt-2 h-4 opacity-70" style={{ background: 'repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px, currentColor 5px 6px, transparent 6px 10px)' }} />
-      <div className="mt-1 flex items-center justify-between text-[10px] text-muted-foreground print:text-neutral-600">
-        <span>{appName || 'Belink'}</span>
-        <span>{formatTanggalWaktu(v.created_at, '')}</span>
-      </div>
     </div>
   );
 }
@@ -111,7 +105,7 @@ export default function Page() {
   const [selectedBatchId, setSelectedBatchId] = React.useState('');
   const [batchSearch, setBatchSearch] = React.useState('');
   const [batchQDebounced, setBatchQDebounced] = React.useState('');
-  const [batchBusy, setBatchBusy] = React.useState('');
+  const [batchBusy, setBatchBusy] = React.useState(false);
   const [page, setPageState] = React.useState(Number(sp?.get('page') || '1') || 1);
 
   const setF = (k: string, v: string) => voucherForm.setFieldValue(k as any, k === 'prefix' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : v);
@@ -167,6 +161,23 @@ export default function Page() {
     if (!batches.length && selectedBatchId && !batchSearching) setSelectedBatchId('');
   }, [batches, selectedBatchId, batchSearching]);
   const canGenerate = d ? d.canGenerate !== false : false;
+  // Tiga tab pill supaya halaman tidak panjang ke bawah: Voucher (daftar),
+  // Buat Voucher (generate + hasil), Batch (cetak ulang). Tab aktif di URL
+  // (?tab=buat|batch, tanpa parameter = Voucher) dan filter daftar tetap
+  // terbawa saat pindah tab. Akun hanya-lihat tidak melihat tab Buat.
+  const tabParam = sp?.get('tab') || 'voucher';
+  const tab = tabParam === 'batch' ? 'batch' : tabParam === 'buat' && !(d && !canGenerate) ? 'buat' : 'voucher';
+  const tabHref = (key: string) => {
+    const q2 = new URLSearchParams(sp?.toString() || '');
+    if (key === 'voucher') q2.delete('tab'); else q2.set('tab', key);
+    const qs2 = q2.toString();
+    return '/hotspot' + (qs2 ? '?' + qs2 : '');
+  };
+  const tabItems = [
+    { label: 'Voucher', href: tabHref('voucher'), active: tab === 'voucher' },
+    ...(!d || canGenerate ? [{ label: 'Buat Voucher', href: tabHref('buat'), active: tab === 'buat' }] : []),
+    { label: 'Batch', href: tabHref('batch'), active: tab === 'batch' },
+  ];
   const pickedPackage = packages.find((p: any) => String(p.id) === String(form.package_id));
 
   async function generate(form: any) {
@@ -190,23 +201,6 @@ export default function Page() {
     } catch { toast.error('Gagal menghubungi server.'); }
   }
 
-  async function copyText(text: string, msg = 'Disalin ke clipboard.') {
-    try { await navigator.clipboard.writeText(text); toast.success(msg); }
-    catch { toast.error('Gagal menyalin.'); }
-  }
-
-  function downloadTxt(list: any[], batchLabel?: string) {
-    const text = list.map((v: any) => `${v.username}/${v.password}`).join('\n');
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const slug = String(batchLabel || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    a.href = url;
-    a.download = `voucher-hotspot${slug ? '-' + slug : ''}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
   function printNow(list: any[], title = '') {
     // flushSync: daftar cetak harus sudah ter-render sebelum dialog print
     // dibuka, kalau tidak snapshot print di HP bisa kosong.
@@ -223,30 +217,20 @@ export default function Page() {
     return j;
   }
 
-  async function batchAction(action: 'cetak' | 'salin' | 'unduh') {
+  async function printBatch() {
     if (!selectedBatch || batchBusy) return;
-    setBatchBusy(action);
+    setBatchBusy(true);
     try {
       const j = await fetchBatch(selectedBatch);
-      const label = batchName(j.batch);
-      if (action === 'cetak') printNow(j.vouchers, label);
-      else if (action === 'salin') await copyText(j.vouchers.map((v: any) => `${v.username}/${v.password}`).join('\n'), `${j.vouchers.length} voucher batch disalin.`);
-      else downloadTxt(j.vouchers, label);
+      printNow(j.vouchers, batchName(j.batch));
     } catch (e: any) {
       toast.error(e?.message || 'Gagal memuat batch.');
       load();
     } finally {
-      setBatchBusy('');
+      setBatchBusy(false);
     }
   }
 
-  const toggleMutation = useApiMutation((row: any) => apiSend(`/api/hotspot/${row.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ disabled: row.status === 'aktif' }) }), [['hotspot']]);
-  async function toggle(row: any) {
-    setBusyId(row.id);
-    try { const j = await toggleMutation.mutateAsync(row); toast.success(j.message || 'Status voucher diubah.'); }
-    catch (e: any) { toast.error(e?.status ? (e.message || 'Gagal mengubah voucher.') : 'Gagal menghubungi server.'); }
-    finally { setBusyId(0); }
-  }
   const removeMutation = useApiMutation((row: any) => apiSend(`/api/hotspot/${row.id}`, { method: 'DELETE' }), [['hotspot']]);
   async function remove(row: any) {
     setBusyId(row.id);
@@ -264,7 +248,9 @@ export default function Page() {
         <h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl sm:font-semibold sm:tracking-normal">Voucher Hotspot</h1>
       </div>
       {err ? <p className="text-sm text-destructive print:hidden">{err}</p> : null}
+      <div className="print:hidden"><CategoryTabs label="Bagian voucher hotspot" items={tabItems} /></div>
 
+      {tab === 'buat' ? (<>
       {d && routers.length === 0 ? (
         <Alert variant="destructive" className="print:hidden"><AlertTitle>Belum ada router</AlertTitle><AlertDescription>Tambahkan router MikroTik dulu di menu <Link to="/routers" className="font-medium underline underline-offset-4">Router</Link>.</AlertDescription></Alert>
       ) : null}
@@ -318,11 +304,9 @@ export default function Page() {
               <>
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" onClick={() => printNow(result.vouchers)}><Printer className="h-4 w-4" />Cetak</Button>
-                  <Button type="button" variant="outline" onClick={() => copyText((result.vouchers || []).map((v: any) => `${v.username}/${v.password}`).join('\n'))}><Copy className="h-4 w-4" />Salin Semua</Button>
-                  <Button type="button" variant="outline" onClick={() => downloadTxt(result.vouchers, batchNameFromVouchers(result.vouchers))}><Download className="h-4 w-4" />Unduh TXT</Button>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {(result.vouchers || []).map((v: any) => <VoucherCard key={v.id || v.username} v={v} appName={appName} />)}
+                  {(result.vouchers || []).map((v: any) => <VoucherCard key={v.id || v.username} v={v} />)}
                 </div>
               </>
             ) : <p className="text-sm text-muted-foreground">Tidak ada voucher yang berhasil dibuat.</p>}
@@ -341,6 +325,9 @@ export default function Page() {
         </Card>
       ) : null}
 
+      </>) : null}
+
+      {tab === 'batch' ? (
       <Card className="print:hidden">
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Printer className="h-4 w-4" />Cetak Ulang Batch</CardTitle>
@@ -372,17 +359,18 @@ export default function Page() {
                 Dibuat {formatTanggalWaktu(selectedBatch.created_at)} • {selectedBatch.router_name || 'Router tidak tercatat'}{selectedBatch.router_ip ? ` (${selectedBatch.router_ip})` : ''} • {rupiah(selectedBatch.harga)}{selectedBatch.durasi ? ` • masa berlaku ${durasiLabel(selectedBatch.durasi)} sejak login pertama` : ' • tanpa batas masa berlaku'} • {Number(selectedBatch.aktif || 0)} aktif dari {Number(selectedBatch.jumlah || 0)} voucher
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" disabled={!!batchBusy} onClick={() => batchAction('cetak')}>{batchBusy === 'cetak' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}Cetak Batch</Button>
-                <Button type="button" variant="outline" disabled={!!batchBusy} onClick={() => batchAction('salin')}>{batchBusy === 'salin' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}Salin Semua</Button>
-                <Button type="button" variant="outline" disabled={!!batchBusy} onClick={() => batchAction('unduh')}>{batchBusy === 'unduh' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}Unduh TXT</Button>
+                <Button type="button" disabled={batchBusy} onClick={() => printBatch()}>{batchBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}Cetak Batch</Button>
               </div>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">{batchSearching ? 'Mencari batch…' : batchQDebounced ? 'Tidak ada batch yang cocok dengan pencarian.' : 'Belum ada batch voucher. Generate voucher baru di atas.'}</p>
+            <p className="text-sm text-muted-foreground">{batchSearching ? 'Mencari batch…' : batchQDebounced ? 'Tidak ada batch yang cocok dengan pencarian.' : 'Belum ada batch voucher. Generate voucher baru di tab Buat Voucher.'}</p>
           )}
         </CardContent>
       </Card>
 
+      ) : null}
+
+      {tab === 'voucher' ? (
       <Card className="print:hidden">
         <CardHeader>
           <CardTitle>Daftar Voucher</CardTitle>
@@ -400,8 +388,8 @@ export default function Page() {
                 <SelectContent><SelectItem value="all">Semua status</SelectItem><SelectItem value="aktif">Aktif</SelectItem><SelectItem value="nonaktif">Nonaktif</SelectItem></SelectContent></Select>
             </div>
           </div>
-          {!d && !err ? <p className="text-sm text-muted-foreground">Memuat…</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada voucher{filters.q || filters.status || filters.router_id ? ' yang cocok dengan filter.' : '. Generate voucher baru di atas.'}</p> : (
-<><MobileCards>{rows.map((r:any)=>(<MobileCard key={r.id} title={<span className="font-mono text-[15px] break-all">{r.username}</span>} subtitle={(r.nama_paket||'-')+' • '+rupiah(r.harga)+(r.durasi?` • ${durasiLabel(r.durasi)}`:'')} badge={<>{r.status==='aktif'?<Badge>Aktif</Badge>:<Badge variant="secondary">Nonaktif</Badge>}{r.sync_status&&r.sync_status!=='synced'?<Badge variant="destructive">{r.sync_status==='pending_delete'?'Menunggu hapus':r.sync_status==='pending'?'Sinkron pending':'Sinkron gagal'}</Badge>:null}</>} actions={<><Button variant="outline" title="Cetak ulang" aria-label={`Cetak ulang voucher ${r.username}`} onClick={()=>printNow([r])}><Printer className="h-4 w-4"/>Cetak</Button><Button variant="outline" title="Salin" aria-label={`Salin voucher ${r.username}`} onClick={()=>copyText(`${r.username}/${r.password}`,'Voucher disalin.')}><Copy className="h-4 w-4"/>Salin</Button>{canGenerate?<><Button variant="outline" title={r.status==='aktif'?'Nonaktifkan':'Aktifkan'} aria-label={`${r.status==='aktif'?'Nonaktifkan':'Aktifkan'} voucher ${r.username}`} disabled={busyId===r.id} onClick={()=>toggle(r)}>{busyId===r.id?<Loader2 className="h-4 w-4 animate-spin"/>:<Power className="h-4 w-4"/>}{r.status==='aktif'?'Nonaktifkan':'Aktifkan'}</Button><AlertDialog><AlertDialogTrigger asChild><Button variant="outline" title="Hapus" aria-label={`Hapus voucher ${r.username}`} disabled={busyId===r.id}><Trash2 className="h-4 w-4 text-destructive"/>Hapus</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus voucher?</AlertDialogTitle><AlertDialogDescription>Voucher <span className="font-mono">{r.username}</span> akan dihapus dari aplikasi dan MikroTik.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>remove(r)}>Hapus</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></>:null}</>}><MobileMeta items={[['Router',r.router_name||'-'],['IP Router',r.router_ip||'-'],['Dibuat',formatTanggalWaktu(r.created_at)],['Masa berlaku',masaBerlakuLabel(r)],['Password',String(r.username)===String(r.password)?'user = password':r.password]]}/></MobileCard>))}</MobileCards>
+          {!d && !err ? <p className="text-sm text-muted-foreground">Memuat…</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada voucher{filters.q || filters.status || filters.router_id ? ' yang cocok dengan filter.' : '. Generate voucher baru di tab Buat Voucher.'}</p> : (
+<><MobileCards>{rows.map((r:any)=>(<MobileCard key={r.id} title={<span className="font-mono text-[15px] break-all">{r.username}</span>} subtitle={(r.nama_paket||'-')+' • '+rupiah(r.harga)+(r.durasi?` • ${durasiLabel(r.durasi)}`:'')} badge={<>{r.status==='aktif'?<Badge>Aktif</Badge>:<Badge variant="secondary">Nonaktif</Badge>}{r.sync_status&&r.sync_status!=='synced'?<Badge variant="destructive">{r.sync_status==='pending_delete'?'Menunggu hapus':r.sync_status==='pending'?'Sinkron pending':'Sinkron gagal'}</Badge>:null}</>} actions={<><Button variant="outline" title="Cetak ulang" aria-label={`Cetak ulang voucher ${r.username}`} onClick={()=>printNow([r])}><Printer className="h-4 w-4"/>Cetak</Button>{canGenerate?<><AlertDialog><AlertDialogTrigger asChild><Button variant="outline" title="Hapus" aria-label={`Hapus voucher ${r.username}`} disabled={busyId===r.id}><Trash2 className="h-4 w-4 text-destructive"/>Hapus</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus voucher?</AlertDialogTitle><AlertDialogDescription>Voucher <span className="font-mono">{r.username}</span> akan dihapus dari aplikasi dan MikroTik.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>remove(r)}>Hapus</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></>:null}</>}><MobileMeta items={[['Router',r.router_name||'-'],['IP Router',r.router_ip||'-'],['Dibuat',formatTanggalWaktu(r.created_at)],['Masa berlaku',masaBerlakuLabel(r)],['Password',String(r.username)===String(r.password)?'user = password':r.password]]}/></MobileCard>))}</MobileCards>
             <div className="hidden overflow-x-auto md:block">
               <Table>
                 <TableHeader><TableRow><TableHead>Voucher</TableHead><TableHead>Paket</TableHead><TableHead>Router</TableHead><TableHead>Dibuat</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow></TableHeader>
@@ -422,10 +410,8 @@ export default function Page() {
                       <TableCell>
                         <div className="flex items-center justify-end gap-1">
                           <Button size="icon-sm" variant="outline" title="Cetak ulang" aria-label={`Cetak ulang voucher ${r.username}`} onClick={() => printNow([r])}><Printer className="h-4 w-4" /></Button>
-                          <Button size="icon-sm" variant="outline" title="Salin" aria-label={`Salin voucher ${r.username}`} onClick={() => copyText(`${r.username}/${r.password}`, 'Voucher disalin.')}><Copy className="h-4 w-4" /></Button>
                           {canGenerate ? (
                             <>
-                              <Button size="icon-sm" variant="outline" title={r.status === 'aktif' ? 'Nonaktifkan' : 'Aktifkan'} aria-label={`${r.status === 'aktif' ? 'Nonaktifkan' : 'Aktifkan'} voucher ${r.username}`} disabled={busyId === r.id} onClick={() => toggle(r)}>{busyId === r.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Power className="h-4 w-4" />}</Button>
                               <AlertDialog>
                                 <AlertDialogTrigger asChild><Button size="icon-sm" variant="outline" title="Hapus" aria-label={`Hapus voucher ${r.username}`} disabled={busyId === r.id}><Trash2 className="h-4 w-4 text-destructive" /></Button></AlertDialogTrigger>
                                 <AlertDialogContent>
@@ -456,13 +442,15 @@ export default function Page() {
         </CardContent>
       </Card>
 
+      ) : null}
+
       <div className="hidden bg-white text-black print:block">
         <div className="mb-3 px-2 text-center">
           <div className="text-lg font-bold">{appName}</div>
           <div className="text-xs break-words text-muted-foreground print:text-neutral-600">Voucher Hotspot{printTitle ? ` • ${printTitle}` : ''}{printList[0]?.router_name ? ` • ${printList[0].router_name}` : ''}</div>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          {printList.map((v: any) => <VoucherCard key={v.id || v.username} v={v} appName={appName} />)}
+          {printList.map((v: any) => <VoucherCard key={v.id || v.username} v={v} />)}
         </div>
       </div>
     </div>
