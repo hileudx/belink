@@ -47,7 +47,7 @@ function Inner(){
     { id:'status', accessorKey:'status', header:()=><SortableHeader label="Status" href={sortHref('status')} dir={sort==='status'?dir:null}/>,
       cell:({row}:any)=>{ const r=row.original; return (<div className="flex flex-wrap gap-1">{r.status==='isolir'?<Badge variant="destructive">Isolir</Badge>:<Badge>Aktif</Badge>}{Number(r.sync_pending||0)>0?<Badge variant="outline" title="Sinkronisasi MikroTik pending/gagal — lihat menu Cron">Sinkron pending</Badge>:null}</div>); } },
     { id:'koneksi', accessorKey:'status_koneksi', header:()=><SortableHeader label="Koneksi" href={sortHref('koneksi')} dir={sort==='koneksi'?dir:null}/>,
-      cell:({row}:any)=>{ const r=row.original; return (<>{r.status_koneksi==='online'?<Badge variant="secondary">Online</Badge>:<Badge variant="outline">Offline</Badge>}{r.ip?<div className="text-xs text-muted-foreground">{r.ip}</div>:null}</>); } },
+      cell:({row}:any)=>{ const r=row.original; return (<>{r.status_koneksi==='online'?<Badge variant="light" color="success">Online</Badge>:<Badge variant="light" color="error">Offline</Badge>}{r.ip?<div className="text-xs text-muted-foreground">{r.ip}</div>:null}</>); } },
   ],[status,koneksi,kata,sort,dir]);
   const table = useReactTable({ data: rows, columns, state:{ sorting }, manualSorting:true, manualPagination:true, pageCount: Math.max(1,Math.ceil(total/perPage)), getCoreRowModel: getCoreRowModel(), getRowId:(r:any)=>String(r.id) });
   const filterLabel=[status?`Status: ${status}`:'',koneksi?`Koneksi: ${koneksi}`:'',kata?`Cari: "${kata}"`:''].filter(Boolean).join(' • ');
@@ -76,7 +76,7 @@ function Inner(){
         <div key={r.id} className="rounded-3xl border border-sky-100 bg-white/80 p-4 shadow-[0_2px_10px_rgba(2,132,199,0.06)] dark:border-sky-900/50 dark:bg-white/5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0"><div className="font-medium break-words">{r.nama_pelanggan}</div><div className="text-xs text-muted-foreground">{r.alamat||'-'}</div></div>
-            <div className="flex shrink-0 flex-col items-end gap-1">{r.status==='isolir'?<Badge variant="destructive">Isolir</Badge>:<Badge>Aktif</Badge>}{Number(r.sync_pending||0)>0?<Badge variant="outline">Sinkron pending</Badge>:null}{r.status_koneksi==='online'?<Badge variant="secondary">Online</Badge>:<Badge variant="outline">Offline</Badge>}</div>
+            <div className="flex shrink-0 flex-col items-end gap-1">{r.status==='isolir'?<Badge variant="destructive">Isolir</Badge>:<Badge>Aktif</Badge>}{Number(r.sync_pending||0)>0?<Badge variant="outline">Sinkron pending</Badge>:null}{r.status_koneksi==='online'?<Badge variant="light" color="success">Online</Badge>:<Badge variant="light" color="error">Offline</Badge>}</div>
           </div>
           <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
             <div><dt className="text-muted-foreground">Paket</dt><dd className="font-medium">{r.package_name||'-'}{r.package_price?` • ${rupiah(r.package_price)}`:''}</dd></div>
