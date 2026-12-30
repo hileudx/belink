@@ -175,3 +175,23 @@
 @media (prefers-reduced-motion: reduce) {
   .stagger > *, .live-dot { animation: none; }
 }
+
+/* Cetak (voucher hotspot): hanya isi halaman, tanpa kerangka aplikasi.
+   Bottom nav HP adalah <nav> fixed, header/sidebar juga harus hilang.
+   Latar dipaksa putih dan animasi dimatikan agar snapshot print di HP
+   tidak menangkap halaman kosong/transparan. */
+@media print {
+  nav[aria-label="Menu utama"], header, aside, footer,
+  [data-slot="sidebar"], [data-sonner-toaster] { display: none !important; }
+  html, body { background: #fff !important; }
+  body { background-image: none !important; }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+  }
+  .stagger > * { animation: none !important; }
+  @page { margin: 10mm; }
+}
