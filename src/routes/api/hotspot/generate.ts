@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { queryAll, queryExec, queryOne } from '@/lib/server/db';
+import { queryAll, queryExec, queryOne, txRun } from '@/lib/server/db';
 import { fail, json, requireCap } from '@/lib/server/auth';
 import { nowLocalString } from '@/lib/server/helpers';
 import { makeBatchId, pushHotspotUsers, randomCode, removeHotspotUser, sanitizePrefix, type VoucherUser } from '@/lib/server/hotspot';
-import { enqueueSyncJob } from '@/lib/server/sync';
+import { completeSyncJob, enqueueSyncJobTx, type EnqueuedJob } from '@/lib/server/sync';
 
 const MAX_JUMLAH = 200;
 
@@ -109,15 +109,26 @@ async function POST(req: Request) {
   // aktif/gagal. Kegagalan di tengah tidak meninggalkan voucher hidup tanpa
   // catatan DB; yang gagal masuk outbox untuk di-retry cron.
   const createdAt = nowLocalString();
-  const pending: Array<{ id: number; user: VoucherUser }> = [];
+  const pending: Array<{ id: number; user: VoucherUser; job: EnqueuedJob }> = [];
   const gagal: Array<{ username: string; message: string }> = [];
   for (const v of users) {
-    const res = await queryExec(
-      `INSERT INTO hotspot_vouchers (router_id, package_id, batch_id, username, password, mode, profile, nama_paket, harga, durasi, status, sync_status, created_by, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,'nonaktif','pending',?,?) ON CONFLICT DO NOTHING`,
-      [routerId, packageId, batchId, v.username, v.password, mode, v.profile,
-        String(pkg.nama_paket || ''), Number(pkg.harga || 0), v.durasi, (u as any).id, createdAt]);
-    if (res.changes > 0 && res.lastInsertId) pending.push({ id: res.lastInsertId, user: v });
+    // Baris voucher + job buat di MikroTik satu transaksi: crash sesudah
+    // commit tetap diterapkan cron, bukan voucher pending tanpa job.
+    const inserted = await txRun(async (tx) => {
+      const res = await tx.exec(
+        `INSERT INTO hotspot_vouchers (router_id, package_id, batch_id, username, password, mode, profile, nama_paket, harga, durasi, status, sync_status, created_by, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,'nonaktif','pending',?,?) ON CONFLICT DO NOTHING`,
+        [routerId, packageId, batchId, v.username, v.password, mode, v.profile,
+          String(pkg.nama_paket || ''), Number(pkg.harga || 0), v.durasi, (u as any).id, createdAt]);
+      if (!res.changes) return null;
+      const row = await tx.queryOne('SELECT id FROM hotspot_vouchers WHERE router_id=? AND username=?', [routerId, v.username]);
+      const id = Number(row?.id || 0);
+      const job = await enqueueSyncJobTx(tx, 'hotspot_create', { voucher_id: id }, {
+        routerId, dedupKey: `hotspot_create:${id}`,
+      });
+      return { id, job };
+    });
+    if (inserted?.id) pending.push({ id: inserted.id, user: v, job: inserted.job });
     else gagal.push({ username: v.username, message: 'Username sudah tercatat di aplikasi untuk router ini.' });
   }
   if (!pending.length) {
@@ -131,12 +142,11 @@ async function POST(req: Request) {
     for (const item of pending) {
       if (okNames.has(item.user.username)) {
         await queryExec("UPDATE hotspot_vouchers SET status='aktif', sync_status='synced' WHERE id=?", [item.id]);
+        await completeSyncJob(item.job);
       } else {
         await queryExec("UPDATE hotspot_vouchers SET sync_status='gagal' WHERE id=?", [item.id]);
         gagal.push({ username: item.user.username, message: failByName.get(item.user.username) || 'Gagal dibuat di MikroTik.' });
-        await enqueueSyncJob('hotspot_create', { voucher_id: item.id }, {
-          routerId, dedupKey: `hotspot_create:${item.id}`,
-        }).catch(e => console.error('[hotspot generate] enqueue sync gagal', e));
+        // Job hotspot_create sudah tercatat transaksional; cron retry.
       }
     }
   } catch (e: any) {
@@ -145,12 +155,7 @@ async function POST(req: Request) {
     // baris pending tetap tercatat untuk rekonsiliasi/outbox.
     for (const v of pushed.ok) {
       await removeHotspotUser(router, v.username).catch(() => null);
-      const item = pending.find(x => x.user.username === v.username);
-      if (item) {
-        await enqueueSyncJob('hotspot_create', { voucher_id: item.id }, {
-          routerId, dedupKey: `hotspot_create:${item.id}`,
-        }).catch(() => {});
-      }
+      // Job hotspot_create sudah tercatat transaksional sejak insert.
     }
     console.error('[hotspot generate] gagal menandai hasil push, kompensasi hapus dijalankan', e);
     return json({

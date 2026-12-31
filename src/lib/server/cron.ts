@@ -1,4 +1,4 @@
-import { getSetting, queryAll, queryExec, saveSetting } from './db';
+import { getSetting, queryAll, queryExec, saveSetting, txRun } from './db';
 import { currentScope, runWithScope, scopeKey, tenantScopes, type TenantScope } from './tenant.ts';
 import { processWaQueue } from './wa';
 import { nowJakarta, todayJakarta } from './time';
@@ -6,7 +6,7 @@ import { routerOS, rosTrap } from './routeros';
 import { processVoucherExpiry } from './hotspot';
 import {
   acquireLease, releaseLease, leaseActive,
-  applyPppoeEnsure, enqueueSyncJob, processSyncJobs, getSyncJobsSummary,
+  applyPppoeEnsure, completeSyncJob, enqueueSyncJobTx, processSyncJobs, getSyncJobsSummary,
 } from './sync';
 
 const defs = [
@@ -146,22 +146,25 @@ async function autoIsolir() {
     // pelanggan baru saja lunas setelah snapshot di atas, EXISTS gagal dan
     // pelanggan TIDAK diisolir. Status DB menjadi 'isolir' lebih dulu
     // sebagai keadaan yang diinginkan; kegagalan MikroTik masuk outbox.
-    const claim = await queryExec(
-      `UPDATE customers SET status='isolir' WHERE id=? AND status='aktif'
-       AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=customers.id
-                   AND i.status NOT IN ('paid','lunas') AND date(i.batas_bayar)<?)`,
-      [customer.id, today],
-    );
-    if (!claim.changes) continue;
-    const result = await applyPppoeEnsure(Number(customer.id));
-    if (result.ok) count++;
-    else {
-      queued++;
-      await enqueueSyncJob('pppoe_ensure', { customer_id: Number(customer.id) }, {
+    // Klaim + job outbox satu transaksi: status isolir tidak pernah
+    // tercatat tanpa job penerapan ke MikroTik.
+    const claimed = await txRun(async (tx) => {
+      const claim = await tx.exec(
+        `UPDATE customers SET status='isolir' WHERE id=? AND status='aktif'
+         AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=customers.id
+                     AND i.status NOT IN ('paid','lunas') AND date(i.batas_bayar)<?)`,
+        [customer.id, today],
+      );
+      if (!claim.changes) return null;
+      return enqueueSyncJobTx(tx, 'pppoe_ensure', { customer_id: Number(customer.id) }, {
         customerId: Number(customer.id), routerId: Number(customer.router_id),
         dedupKey: `pppoe_ensure:${customer.id}`,
-      }).catch(e => console.error('[cron auto-isolir] enqueue gagal', e));
-    }
+      });
+    });
+    if (!claimed) continue;
+    const result = await applyPppoeEnsure(Number(customer.id));
+    if (result.ok) { count++; await completeSyncJob(claimed); }
+    else queued++;
   }
   return { message:`Auto-isolir: ${count} pelanggan diisolir.${queued ? ` ${queued} menunggu sinkronisasi MikroTik (outbox).` : ''}${failed ? ` ${failed} pelanggan gagal/lewati (router/username kosong).` : ''}`,count,failed,queued };
 }

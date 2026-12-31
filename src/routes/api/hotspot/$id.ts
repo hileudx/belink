@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { queryExec, queryOne } from '@/lib/server/db';
+import { queryExec, queryOne, txRun } from '@/lib/server/db';
 import { fail, ok, requireCap } from '@/lib/server/auth';
-import { applyHotspotRemove, applyHotspotSetDisabled, enqueueSyncJob } from '@/lib/server/sync';
+import { applyHotspotRemove, applyHotspotSetDisabled, completeSyncJob, enqueueSyncJobTx } from '@/lib/server/sync';
 
 async function loadVoucher(id: number) {
   const voucher = await queryOne('SELECT * FROM hotspot_vouchers WHERE id=?', [id]);
@@ -30,13 +30,14 @@ async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   }
   // T6: baris DB hanya dihapus setelah penghapusan MikroTik terkonfirmasi.
   // Bila gagal, tandai pending_delete + outbox retry, jangan hapus barisnya.
+  const job = await txRun(async (tx) => {
+    await tx.exec("UPDATE hotspot_vouchers SET sync_status='pending_delete' WHERE id=?", [voucherId]);
+    return enqueueSyncJobTx(tx, 'hotspot_remove', {
+      voucher_id: voucherId, router_id: Number(voucher.router_id), username: String(voucher.username),
+    }, { routerId: Number(voucher.router_id), dedupKey: `hotspot_remove:${voucherId}` });
+  });
   const res = await applyHotspotRemove(voucherId, Number(voucher.router_id), String(voucher.username));
-  if (res.ok) return ok('Voucher dihapus dari MikroTik dan aplikasi.');
-  await queryExec("UPDATE hotspot_vouchers SET sync_status='pending_delete' WHERE id=?", [voucherId]);
-  await enqueueSyncJob('hotspot_remove', {
-    voucher_id: voucherId, router_id: Number(voucher.router_id), username: String(voucher.username),
-  }, { routerId: Number(voucher.router_id), dedupKey: `hotspot_remove:${voucherId}` })
-    .catch(e => console.error('[hotspot delete] enqueue sync gagal', e));
+  if (res.ok) { await completeSyncJob(job); return ok('Voucher dihapus dari MikroTik dan aplikasi.'); }
   return ok(`Voucher ditandai menunggu hapus: penghapusan di MikroTik belum berhasil (${res.message}) dan dijadwalkan ulang otomatis. Voucher mungkin masih bisa login sampai terhapus; lihat menu Cron.`);
 }
 
@@ -60,13 +61,15 @@ async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   // Keadaan yang diinginkan dicatat di DB dulu; penerapan ke MikroTik
   // (termasuk memutus sesi aktif saat disable) dicoba sekarang dan
   // di-retry outbox bila gagal.
-  await queryExec('UPDATE hotspot_vouchers SET status=?, sync_status=? WHERE id=?',
-    [disabled ? 'nonaktif' : 'aktif', 'pending', voucherId]);
+  const job = await txRun(async (tx) => {
+    await tx.exec('UPDATE hotspot_vouchers SET status=?, sync_status=? WHERE id=?',
+      [disabled ? 'nonaktif' : 'aktif', 'pending', voucherId]);
+    return enqueueSyncJobTx(tx, 'hotspot_set_disabled', { voucher_id: voucherId, disabled }, {
+      routerId: Number(voucher.router_id), dedupKey: `hotspot_set_disabled:${voucherId}`,
+    });
+  });
   const res = await applyHotspotSetDisabled(voucherId, disabled);
-  if (res.ok) return ok(res.message);
-  await enqueueSyncJob('hotspot_set_disabled', { voucher_id: voucherId, disabled }, {
-    routerId: Number(voucher.router_id), dedupKey: `hotspot_set_disabled:${voucherId}`,
-  }).catch(e => console.error('[hotspot patch] enqueue sync gagal', e));
+  if (res.ok) { await completeSyncJob(job); return ok(res.message); }
   return ok(`${disabled ? 'Voucher dinonaktifkan' : 'Voucher diaktifkan'} di aplikasi, tetapi penerapan ke MikroTik belum berhasil (${res.message}) dan dijadwalkan ulang otomatis; lihat menu Cron.`);
 }
 

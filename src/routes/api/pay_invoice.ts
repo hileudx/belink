@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { getSetting, isPg, queryOne, txRun } from '@/lib/server/db';
 import { fail, ok, requireCap } from '@/lib/server/auth';
-import { applyPppoeEnsure, enqueueSyncJob } from '@/lib/server/sync';
+import { applyPppoeEnsure, completeSyncJob, enqueueSyncJobTx } from '@/lib/server/sync';
 import { cancelInvoiceWaQueue, sendInvoiceWhatsApp } from '@/lib/server/wa';
 import { nowJakarta } from '@/lib/server/time';
 
@@ -47,8 +47,19 @@ async function POST(req: Request) {
         await tx.exec("INSERT INTO payments (invoice_id,nominal_bayar,tanggal_bayar,diproses_oleh,keterangan,metode) VALUES (?,?,?,?, 'Pelunasan via admin',?)", [id, Number(inv.total_tagihan || 0), paidAt, (me as any).id, method]);
         const other = await tx.queryOne("SELECT COUNT(*) as c FROM invoices WHERE customer_id=? AND id<>? AND status NOT IN ('paid','lunas')", [inv.customer_id, id]);
         const otherUnpaid = Number(other?.c || 0);
-        if (otherUnpaid === 0) await tx.exec('UPDATE customers SET status=? WHERE id=?', ['aktif', inv.customer_id]);
-        return { invoice: inv, otherUnpaid };
+        let job = null;
+        if (otherUnpaid === 0) {
+          await tx.exec('UPDATE customers SET status=? WHERE id=?', ['aktif', inv.customer_id]);
+          // Outbox transaksional: aktivasi PPPoE tercatat bersama
+          // pembayaran; crash sesudah commit diterapkan cron.
+          if (inv.router_id && inv.pppoe_username) {
+            job = await enqueueSyncJobTx(tx, 'pppoe_ensure', { customer_id: Number(inv.customer_id) }, {
+              customerId: Number(inv.customer_id), routerId: Number(inv.router_id),
+              dedupKey: `pppoe_ensure:${inv.customer_id}`,
+            });
+          }
+        }
+        return { invoice: inv, otherUnpaid, job };
       });
       break;
     } catch (e: any) {
@@ -85,6 +96,7 @@ async function POST(req: Request) {
     // catat ke outbox sync_jobs agar cron me-retry (T5) — bukan hanya pesan
     // teks tanpa jalur pemulihan.
     const ensured = await applyPppoeEnsure(Number(invoice.customer_id));
+    if (ensured.ok) await completeSyncJob(result.job);
     if (ensured.ok) {
       microMsg = ' PPPoE diaktifkan kembali di MikroTik.';
       // Secret yang ternyata belum ada dibuat baru; password defaultnya
@@ -93,10 +105,6 @@ async function POST(req: Request) {
         microMsg += ` Secret PPPoE baru dibuat; passwordnya sama dengan username (${invoice.pppoe_username}).`;
       }
     } else {
-      await enqueueSyncJob('pppoe_ensure', { customer_id: Number(invoice.customer_id) }, {
-        customerId: Number(invoice.customer_id), routerId: Number(invoice.router_id),
-        dedupKey: `pppoe_ensure:${invoice.customer_id}`,
-      }).catch(e => console.error('[pay_invoice] enqueue sync gagal', e));
       microMsg = ` (aktivasi PPPoE belum berhasil: ${ensured.message} Dijadwalkan sinkronisasi ulang otomatis; lihat menu Cron.)`;
     }
   }

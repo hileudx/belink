@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import { queryAll, queryExec, queryOne } from './db';
+import { queryAll, queryExec, queryOne, type Tx } from './db';
+import { currentScope, scopeKey } from './tenant';
 import { routerOS, rosTrap, type RouterOSClient } from './routeros';
 import { decryptRouter, encryptPassword } from './auth';
 
@@ -20,7 +21,46 @@ export type SyncResult = {
 };
 
 const nowIso = () => new Date().toISOString();
-const MAX_ATTEMPTS = 8;
+// Audit 2026-12-31 (tinggi): job tidak lagi menyerah permanen. Backoff
+// naik sampai maks 60 menit lalu retry lambat terus, supaya router mati
+// semalam pulih sendiri tanpa klik retry satu-satu.
+
+// ---------- Kunci serialisasi per pelanggan/voucher ----------
+// Operasi MikroTik untuk pelanggan yang sama berjalan bergantian di
+// proses ini, dan keadaan DB dibaca ulang DI DALAM kunci. Tanpa ini
+// ensure basi (mis. auto-isolir) bisa menimpa enable pasca-bayar yang
+// lebih baru dan pelanggan lunas tetap terisolir tanpa job retry.
+// State di globalThis: bundle produksi memuat modul ini dalam beberapa
+// salinan chunk, kunci harus sama untuk semuanya. Kunci per tenant agar
+// tenant lain tidak ikut menunggu.
+const lockRt = (globalThis as typeof globalThis & { __belinkSyncLocks?: Map<string, Promise<void>> })
+  .__belinkSyncLocks ||= new Map();
+async function withSyncLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const fullKey = `${scopeKey(currentScope())}|${key}`;
+  const prev = lockRt.get(fullKey) || Promise.resolve();
+  let release!: () => void;
+  const mine = new Promise<void>((r) => { release = r; });
+  const chain = prev.then(() => mine);
+  lockRt.set(fullKey, chain);
+  await prev.catch(() => {});
+  try { return await fn(); }
+  finally {
+    release();
+    if (lockRt.get(fullKey) === chain) lockRt.delete(fullKey);
+  }
+}
+
+// Penanda kepemilikan secret PPPoE buatan Belink di comment MikroTik.
+// Secret lama buatan Belink comment-nya nama pelanggan; secret manual
+// comment-nya bebas. Keduanya dibedakan dari secret asing di
+// applyPppoeEnsureLocked.
+export function pppoeOwnerComment(customerId: number, name: string): string {
+  return `belink:${customerId} ${String(name || '').trim()}`.trim();
+}
+function pppoeCommentOwner(comment: string): number | null {
+  const m = String(comment || '').trim().match(/^belink:(\d+)\b/);
+  return m ? Number(m[1]) : null;
+}
 
 // ---------- Lease berbasis DB (cron & antrean WA) ----------
 // Ambil kondisional: hanya berhasil bila lease kosong/kedaluwarsa. Token
@@ -55,35 +95,85 @@ export async function leaseActive(name: string): Promise<boolean> {
 }
 
 // ---------- Outbox ----------
-export async function enqueueSyncJob(
-  kind: string,
-  payload: Record<string, any>,
-  opts: { customerId?: number | null; routerId?: number | null; dedupKey?: string; delaySec?: number } = {},
-): Promise<number> {
+// enqueueSyncJobTx menulis job di transaksi DB yang sama dengan perubahan
+// keadaan yang diinginkan (audit tinggi: outbox transaksional). Crash
+// sesudah commit = job pending tetap ada dan cron yang menerapkan;
+// crash sebelum commit = perubahan DB ikut batal. Tidak ada lagi jendela
+// "DB berubah tapi job belum tercatat".
+// Koalesi: job pending dedup_key sama diperbarui payload-nya DAN version
+// naik. Prosesor hanya menandai done/gagal bila version masih sama
+// dengan yang dibaca saat mulai, jadi payload yang berubah di tengah
+// jalan tidak hilang (job tetap pending dan jalan lagi).
+export type EnqueuedJob = { id: number; version: number };
+type EnqueueOpts = { customerId?: number | null; routerId?: number | null; dedupKey?: string; delaySec?: number };
+
+async function enqueueWith(
+  exec: (sql: string, params?: any[]) => Promise<{ changes: number }>,
+  one: (sql: string, params?: any[]) => Promise<any>,
+  kind: string, payload: Record<string, any>, opts: EnqueueOpts,
+): Promise<EnqueuedJob> {
   const dedupKey = opts.dedupKey || null;
   const next = new Date(Date.now() + Math.max(0, opts.delaySec || 0) * 1000).toISOString();
   const now = nowIso();
   if (dedupKey) {
-    // Koalesi: job pending yang sama cukup diperbarui payload-nya (keadaan
-    // terbaru menang), tidak menumpuk duplikat.
-    const existing = await queryOne(
-      "SELECT id FROM sync_jobs WHERE dedup_key=? AND status='pending' ORDER BY id ASC LIMIT 1",
-      [dedupKey],
+    const upd = await exec(
+      `UPDATE sync_jobs SET kind=?, payload=?, customer_id=?, router_id=?,
+              next_attempt_at=?, updated_at=?, version=COALESCE(version,0)+1
+       WHERE dedup_key=? AND status='pending'`,
+      [kind, JSON.stringify(payload), opts.customerId ?? null, opts.routerId ?? null, next, now, dedupKey],
     );
-    if (existing) {
-      await queryExec(
-        'UPDATE sync_jobs SET payload=?, customer_id=?, router_id=?, next_attempt_at=?, updated_at=? WHERE id=?',
-        [JSON.stringify(payload), opts.customerId ?? null, opts.routerId ?? null, next, now, existing.id],
-      );
-      return Number(existing.id);
+    if (upd.changes > 0) {
+      const row = await one("SELECT id, version FROM sync_jobs WHERE dedup_key=? AND status='pending' ORDER BY id ASC LIMIT 1", [dedupKey]);
+      return { id: Number(row?.id || 0), version: Number(row?.version || 0) };
     }
   }
-  const res = await queryExec(
-    `INSERT INTO sync_jobs (kind, payload, dedup_key, customer_id, router_id, status, attempts, last_error, next_attempt_at, created_at, updated_at)
-     VALUES (?,?,?,?,?,'pending',0,'',?,?,?)`,
-    [kind, JSON.stringify(payload), dedupKey, opts.customerId ?? null, opts.routerId ?? null, next, now, now],
+  try {
+    await exec(
+      `INSERT INTO sync_jobs (kind, payload, dedup_key, customer_id, router_id, status, attempts, last_error, next_attempt_at, created_at, updated_at, version)
+       VALUES (?,?,?,?,?,'pending',0,'',?,?,?,0)`,
+      [kind, JSON.stringify(payload), dedupKey, opts.customerId ?? null, opts.routerId ?? null, next, now, now],
+    );
+  } catch (e: any) {
+    // Index unik parsial dedup pending: enqueue konkuren menang duluan,
+    // koalesi ke job itu.
+    if (!dedupKey || !/unique|duplicate/i.test(String(e?.message || e))) throw e;
+    return enqueueWith(exec, one, kind, payload, opts);
+  }
+  const row = dedupKey
+    ? await one("SELECT id, version FROM sync_jobs WHERE dedup_key=? AND status='pending' ORDER BY id DESC LIMIT 1", [dedupKey])
+    : await one('SELECT id, version FROM sync_jobs ORDER BY id DESC LIMIT 1');
+  return { id: Number(row?.id || 0), version: Number(row?.version || 0) };
+}
+
+export async function enqueueSyncJob(
+  kind: string, payload: Record<string, any>, opts: EnqueueOpts = {},
+): Promise<EnqueuedJob> {
+  return enqueueWith(
+    async (sql, params) => queryExec(sql, params),
+    async (sql, params) => queryOne(sql, params),
+    kind, payload, opts,
   );
-  return res.lastInsertId;
+}
+
+export async function enqueueSyncJobTx(
+  tx: Tx, kind: string, payload: Record<string, any>, opts: EnqueueOpts = {},
+): Promise<EnqueuedJob> {
+  return enqueueWith(
+    async (sql, params) => tx.exec(sql, params),
+    async (sql, params) => tx.queryOne(sql, params),
+    kind, payload, opts,
+  );
+}
+
+// Penerapan langsung sesudah enqueue transaksional berhasil: tandai job
+// done, tapi hanya bila version belum berubah (keadaan yang lebih baru
+// yang masuk di tengah penerapan tetap pending untuk diterapkan lagi).
+export async function completeSyncJob(job: EnqueuedJob | null | undefined): Promise<void> {
+  if (!job?.id) return;
+  await queryExec(
+    "UPDATE sync_jobs SET status='done', last_error='', updated_at=? WHERE id=? AND status='pending' AND COALESCE(version,0)=?",
+    [nowIso(), job.id, job.version],
+  ).catch((e) => console.error('[sync] tandai job done gagal; cron akan menerapkan ulang (idempoten)', e));
 }
 
 // Password PPPoE tidak disimpan plaintext di payload outbox: dienkripsi
@@ -138,6 +228,13 @@ export async function applyPppoeEnsure(
   customerId: number,
   passwordPlain = '',
 ): Promise<SyncResult> {
+  return withSyncLock(`customer:${customerId}`, () => applyPppoeEnsureLocked(customerId, passwordPlain));
+}
+
+async function applyPppoeEnsureLocked(
+  customerId: number,
+  passwordPlain = '',
+): Promise<SyncResult> {
   const customer = await queryOne('SELECT * FROM customers WHERE id=?', [customerId]);
   if (!customer) return { ok: true, message: 'Pelanggan sudah tidak ada; tidak ada yang disinkronkan.' };
   const username = String(customer.pppoe_username || '').trim();
@@ -161,7 +258,7 @@ export async function applyPppoeEnsure(
         const params: Record<string, string> = {
           name: username, service: 'pppoe', profile,
           password: appliedPassword,
-          comment: String(customer.nama_pelanggan || ''),
+          comment: pppoeOwnerComment(customerId, String(customer.nama_pelanggan || '')),
           disabled: disabled ? 'yes' : 'no',
         };
         const out = await client.comm('/ppp/secret/add', params,
@@ -170,9 +267,27 @@ export async function applyPppoeEnsure(
         if (err) return { ok: false, message: `Gagal buat secret PPPoE: ${err}` };
         createdSecret = true;
       } else {
+        // Secret asing tidak diadopsi/ditimpa diam-diam (audit tinggi):
+        // service harus pppoe, penanda belink:<id> harus milik pelanggan
+        // ini, dan comment bebas yang tidak cocok nama pelanggan berarti
+        // secret manual milik pihak lain — operator harus mengosongkan
+        // comment-nya di MikroTik bila memang mau diadopsi. Secret lama
+        // buatan Belink comment-nya nama pelanggan, jadi lolos.
+        const service = String(secret.service || 'pppoe').toLowerCase();
+        if (service !== 'pppoe') {
+          return { ok: false, message: `Username ${username} sudah dipakai secret service ${service} di MikroTik; tidak ditimpa. Ganti username pelanggan atau hapus secret itu manual.` };
+        }
+        const ownerId = pppoeCommentOwner(String(secret.comment || ''));
+        if (ownerId !== null && ownerId !== customerId) {
+          return { ok: false, message: `Username ${username} tercatat milik pelanggan lain di MikroTik; tidak ditimpa.` };
+        }
+        const comment = String(secret.comment || '').trim();
+        if (ownerId === null && comment && comment !== String(customer.nama_pelanggan || '').trim()) {
+          return { ok: false, message: `Username ${username} sudah ada di MikroTik dengan comment "${comment}" (bukan buatan Belink); tidak diadopsi diam-diam. Kosongkan comment secret itu di MikroTik bila memang milik pelanggan ini.` };
+        }
         const args = ['/ppp/secret/set', `=.id=${secret['.id']}`,
           `=profile=${profile}`, `=disabled=${disabled ? 'yes' : 'no'}`,
-          `=comment=${String(customer.nama_pelanggan || '')}`];
+          `=comment=${pppoeOwnerComment(customerId, String(customer.nama_pelanggan || ''))}`];
         if (passwordPlain) {
           args.push(`=password=${passwordPlain}`);
           appliedPassword = passwordPlain;
@@ -199,12 +314,29 @@ export async function applyPppoeEnsure(
 // Hapus secret tercatat (migrasi edit / hapus pelanggan): disable + putus
 // sesi + remove. Secret yang sudah tidak ada dianggap selesai.
 export async function applyPppoeRemove(routerId: number, username: string): Promise<SyncResult> {
+  return withSyncLock(`pppoe-remove:${routerId}:${username.toLowerCase()}`,
+    () => applyPppoeRemoveLocked(routerId, username));
+}
+
+async function applyPppoeRemoveLocked(routerId: number, username: string): Promise<SyncResult> {
   if (!routerId || !username) return { ok: true, message: 'Tidak ada secret tercatat untuk dihapus.' };
+  // Username sudah dipakai pelanggan (baru) di router yang sama: secret
+  // itu sekarang miliknya, job hapus lama tidak boleh menghapusnya.
+  const reused = await queryOne(
+    'SELECT id FROM customers WHERE router_id=? AND lower(pppoe_username)=lower(?) LIMIT 1',
+    [routerId, username],
+  ).catch(() => null);
+  if (reused) {
+    return { ok: true, message: `Username ${username} sudah dipakai pelanggan lain di router ini; secret tidak dihapus.` };
+  }
   try {
     const { client } = await connectRouter(routerId);
     try {
       const secret = await findByName(client, '/ppp/secret', username);
       if (!secret?.['.id']) return { ok: true, message: 'Secret PPPoE lama sudah tidak ada di MikroTik.' };
+      if (String(secret.service || 'pppoe').toLowerCase() !== 'pppoe') {
+        return { ok: true, message: `Secret ${username} bukan service pppoe; tidak dihapus.` };
+      }
       await client.talk(['/ppp/secret/set', `=.id=${secret['.id']}`, '=disabled=yes']);
       await killActive(client, '/ppp/active', username);
       const out = await client.talk(['/ppp/secret/remove', `=.id=${secret['.id']}`]);
@@ -227,13 +359,23 @@ export async function applyPppoeMigrate(
   oldUsername: string,
   passwordPlain = '',
 ): Promise<SyncResult> {
+  return withSyncLock(`customer:${customerId}`,
+    () => applyPppoeMigrateLocked(customerId, oldRouterId, oldUsername, passwordPlain));
+}
+
+async function applyPppoeMigrateLocked(
+  customerId: number,
+  oldRouterId: number,
+  oldUsername: string,
+  passwordPlain = '',
+): Promise<SyncResult> {
   const customer = await queryOne('SELECT router_id, pppoe_username FROM customers WHERE id=?', [customerId]);
   if (customer && (!Number(customer.router_id || 0) || !String(customer.pppoe_username || '').trim())) {
     // Router/username dilepas dari pelanggan: tidak ada secret baru yang
     // perlu dibuat, langsung hapus secret lama yang tercatat.
     return applyPppoeRemove(oldRouterId, oldUsername);
   }
-  const ensured = await applyPppoeEnsure(customerId, passwordPlain);
+  const ensured = await applyPppoeEnsureLocked(customerId, passwordPlain);
   if (!ensured.ok) return ensured;
   const samePlace = customer
     && Number(customer.router_id || 0) === oldRouterId
@@ -247,6 +389,10 @@ export async function applyPppoeMigrate(
 
 // ---------- Hotspot ----------
 export async function applyHotspotCreate(voucherId: number): Promise<SyncResult> {
+  return withSyncLock(`voucher:${voucherId}`, () => applyHotspotCreateLocked(voucherId));
+}
+
+async function applyHotspotCreateLocked(voucherId: number): Promise<SyncResult> {
   const voucher = await queryOne('SELECT * FROM hotspot_vouchers WHERE id=?', [voucherId]);
   if (!voucher) return { ok: true, message: 'Voucher sudah tidak ada di DB.' };
   if (String(voucher.sync_status || '') === 'pending_delete') {
@@ -295,12 +441,38 @@ export async function applyHotspotCreate(voucherId: number): Promise<SyncResult>
 }
 
 export async function applyHotspotRemove(voucherId: number, routerId: number, username: string): Promise<SyncResult> {
+  return withSyncLock(`voucher:${voucherId || `${routerId}:${username.toLowerCase()}`}`,
+    () => applyHotspotRemoveLocked(voucherId, routerId, username));
+}
+
+async function applyHotspotRemoveLocked(voucherId: number, routerId: number, username: string): Promise<SyncResult> {
   if (!routerId || !username) return { ok: false, message: 'Router/username voucher tidak tercatat.' };
+  // Username sudah dipakai voucher lain di router yang sama: user itu
+  // milik voucher baru, job hapus lama tidak boleh menghapusnya.
+  const reused = await queryOne(
+    'SELECT id FROM hotspot_vouchers WHERE router_id=? AND username=? AND id<>? LIMIT 1',
+    [routerId, username, voucherId || 0],
+  ).catch(() => null);
+  if (reused) {
+    if (voucherId) await queryExec('DELETE FROM hotspot_vouchers WHERE id=?', [voucherId]).catch(() => {});
+    return { ok: true, message: `Username ${username} sudah dipakai voucher lain; user MikroTik tidak dihapus.` };
+  }
+  const own = voucherId
+    ? await queryOne('SELECT password, batch_id FROM hotspot_vouchers WHERE id=?', [voucherId]).catch(() => null)
+    : null;
   try {
     const { client } = await connectRouter(routerId);
     try {
       const user = await findByName(client, '/ip/hotspot/user', username);
       if (user?.['.id']) {
+        // Hanya hapus user yang terbukti voucher ini: password sama
+        // dengan baris DB, atau comment memuat batch-nya. User asing
+        // senama tidak dihapus diam-diam.
+        const pwMatch = own && String(user.password || '') === String(own.password || '');
+        const batchMatch = own?.batch_id && String(user.comment || '').includes(String(own.batch_id));
+        if (own && !pwMatch && !batchMatch) {
+          return { ok: false, message: `User hotspot ${username} di MikroTik tidak cocok dengan voucher ini (password/batch beda); tidak dihapus.` };
+        }
         await killActive(client, '/ip/hotspot/active', username);
         const out = await client.talk(['/ip/hotspot/user/remove', `=.id=${user['.id']}`]);
         const err = rosTrap(out);
@@ -317,6 +489,10 @@ export async function applyHotspotRemove(voucherId: number, routerId: number, us
 }
 
 export async function applyHotspotSetDisabled(voucherId: number, disabled: boolean): Promise<SyncResult> {
+  return withSyncLock(`voucher:${voucherId}`, () => applyHotspotSetDisabledLocked(voucherId, disabled));
+}
+
+async function applyHotspotSetDisabledLocked(voucherId: number, disabled: boolean): Promise<SyncResult> {
   const voucher = await queryOne('SELECT * FROM hotspot_vouchers WHERE id=?', [voucherId]);
   if (!voucher) return { ok: true, message: 'Voucher sudah tidak ada di DB.' };
   const routerId = Number(voucher.router_id || 0);
@@ -326,6 +502,10 @@ export async function applyHotspotSetDisabled(voucherId: number, disabled: boole
     try {
       const user = await findByName(client, '/ip/hotspot/user', String(voucher.username));
       if (!user?.['.id']) return { ok: false, message: 'Voucher tidak ditemukan di MikroTik.' };
+      if (String(user.password || '') !== String(voucher.password || '')
+        && !(voucher.batch_id && String(user.comment || '').includes(String(voucher.batch_id)))) {
+        return { ok: false, message: `User hotspot ${voucher.username} di MikroTik tidak cocok dengan voucher ini; status tidak diubah.` };
+      }
       const out = await client.talk(['/ip/hotspot/user/set', `=.id=${user['.id']}`, `=disabled=${disabled ? 'yes' : 'no'}`]);
       const err = rosTrap(out);
       if (err) return { ok: false, message: err };
@@ -370,53 +550,77 @@ async function runSyncJob(job: any): Promise<SyncResult> {
   }
 }
 
-export async function processSyncJobs(limit = 20, onlyJobId = 0) {
+export async function processSyncJobs(limit = 100, onlyJobId = 0) {
   const token = await acquireLease('sync_jobs', 10 * 60 * 1000);
   if (!token) return { success: false, skipped: true, message: 'Proses sinkronisasi sedang berjalan di instance lain.', done: 0, failed: 0, pending: 0 };
-  let done = 0, failed = 0, retried = 0;
+  let done = 0, retried = 0;
   try {
     const rows = onlyJobId
       ? await queryAll("SELECT * FROM sync_jobs WHERE id=? AND status IN ('pending','failed')", [onlyJobId])
       : await queryAll(
-          "SELECT * FROM sync_jobs WHERE status='pending' AND (next_attempt_at IS NULL OR next_attempt_at<=?) ORDER BY id ASC LIMIT ?",
+          "SELECT * FROM sync_jobs WHERE status IN ('pending','failed') AND (next_attempt_at IS NULL OR next_attempt_at<=?) ORDER BY id ASC LIMIT ?",
           [nowIso(), Math.max(1, Math.min(100, limit))],
         );
     for (const job of rows) {
       const attempts = Number(job.attempts || 0) + 1;
+      const version = Number(job.version || 0);
       const result = await runSyncJob(job).catch((e: any) => ({ ok: false, message: e?.message || String(e) }));
       if (result.ok) {
-        done++;
-        await queryExec(
-          "UPDATE sync_jobs SET status='done', attempts=?, last_error='', updated_at=? WHERE id=?",
-          [attempts, nowIso(), job.id],
+        // Hanya tandai done bila payload belum berubah sejak dibaca.
+        // Berubah = keadaan terbaru belum diterapkan: tetap pending,
+        // langsung jatuh tempo lagi.
+        const upd = await queryExec(
+          "UPDATE sync_jobs SET status='done', attempts=?, last_error='', updated_at=? WHERE id=? AND COALESCE(version,0)=?",
+          [attempts, nowIso(), job.id, version],
         );
-      } else if (attempts >= MAX_ATTEMPTS) {
-        failed++;
-        await queryExec(
-          "UPDATE sync_jobs SET status='failed', attempts=?, last_error=?, updated_at=? WHERE id=?",
-          [attempts, result.message.slice(0, 500), nowIso(), job.id],
-        );
+        if (upd.changes > 0) done++;
+        else {
+          retried++;
+          await queryExec(
+            "UPDATE sync_jobs SET status='pending', next_attempt_at=?, updated_at=? WHERE id=?",
+            [nowIso(), nowIso(), job.id],
+          );
+        }
       } else {
         retried++;
-        // Backoff sederhana: 1, 2, 4, ... menit, maks 60 menit.
-        const delayMin = Math.min(60, 2 ** (attempts - 1));
-        await queryExec(
-          "UPDATE sync_jobs SET status='pending', attempts=?, last_error=?, next_attempt_at=?, updated_at=? WHERE id=?",
+        // Tidak menyerah permanen (audit tinggi): backoff 1,2,4,...
+        // menit maks 60, lalu retry lambat terus. Job 'failed' lama
+        // ikut dihidupkan lagi jadi pending.
+        const delayMin = Math.min(60, 2 ** Math.min(6, attempts - 1));
+        const upd = await queryExec(
+          `UPDATE sync_jobs SET status='pending', attempts=?, last_error=?, next_attempt_at=?, updated_at=?
+           WHERE id=? AND COALESCE(version,0)=?`,
           [attempts, result.message.slice(0, 500),
-            new Date(Date.now() + delayMin * 60000).toISOString(), nowIso(), job.id],
+            new Date(Date.now() + delayMin * 60000).toISOString(), nowIso(), job.id, version],
         );
+        if (!upd.changes) {
+          await queryExec(
+            "UPDATE sync_jobs SET status='pending', next_attempt_at=?, updated_at=? WHERE id=?",
+            [nowIso(), nowIso(), job.id],
+          );
+        }
       }
     }
     const pendingRow = await queryOne("SELECT COUNT(*) as c FROM sync_jobs WHERE status='pending'");
     const pending = Number(pendingRow?.c || 0);
     return {
-      success: failed === 0,
-      message: `Sinkronisasi MikroTik: ${done} selesai, ${retried} dijadwalkan ulang, ${failed} gagal permanen, ${pending} masih pending.`,
-      done, failed, retried, pending,
+      success: true,
+      message: `Sinkronisasi MikroTik: ${done} selesai, ${retried} dijadwalkan ulang, ${pending} masih pending.`,
+      done, failed: 0, retried, pending,
     };
   } finally {
     await releaseLease('sync_jobs', token);
   }
+}
+
+// Retry semua job pending/failed sekarang (mis. setelah router pulih),
+// tanpa klik satu-satu.
+export async function retryAllSyncJobs() {
+  await queryExec(
+    "UPDATE sync_jobs SET status='pending', attempts=0, next_attempt_at=?, updated_at=? WHERE status IN ('pending','failed')",
+    [nowIso(), nowIso()],
+  );
+  return processSyncJobs(100);
 }
 
 export async function retrySyncJob(jobId: number) {

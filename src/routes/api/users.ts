@@ -36,12 +36,15 @@ function effectiveCaps(role: string, permsJSON: string): Set<string> {
 }
 
 // Pemegang users.manage (non-super_admin) tidak boleh memberikan capability
-// yang tidak ia miliki sendiri. Untuk edit, yang dicek hanya capability yang
-// BARU ditambahkan, agar pemeliharaan akun lama tetap bisa jalan.
-function capsExceedActor(actor: any, granted: Set<string>, existing?: Set<string>): string[] {
+// yang tidak ia miliki sendiri, dan tidak boleh menyentuh akun yang
+// capability-nya melebihi miliknya sama sekali (audit 2026-12-31):
+// sebelumnya capability lama target dikecualikan dari cek, sehingga reset
+// password akun ber-capability database.import lalu login sebagai akun
+// itu = ambil alih tenant.
+function capsExceedActor(actor: any, granted: Set<string>): string[] {
   if (actor?.role === 'super_admin') return [];
   const own = actor?.permissions || {};
-  return [...granted].filter(k => !own[k] && !(existing && existing.has(k)));
+  return [...granted].filter(k => !own[k]);
 }
 
 async function verifyActorPassword(actor: any, supplied: any): Promise<Response | null> {
@@ -80,6 +83,10 @@ async function POST(req: Request) {
       if (password && password.length < MIN_PASSWORD) return fail(`Password minimal ${MIN_PASSWORD} karakter.`, 400);
 
       const oldCaps = effectiveCaps(oldRole, String(old.permissions || ''));
+      const targetExceeding = capsExceedActor(me, oldCaps);
+      if (targetExceeding.length) {
+        return fail(`Akun ini memiliki capability yang tidak Anda miliki (${targetExceeding.join(', ')}); hanya pemegang capability itu atau Super Admin yang dapat mengubah/mereset passwordnya.`, 403);
+      }
       const newCaps = effectiveCaps(role, permsJSON);
       const capsChanged = oldCaps.size !== newCaps.size || [...newCaps].some(k => !oldCaps.has(k));
       const sensitive = !!password || role !== oldRole || capsChanged;
@@ -87,7 +94,7 @@ async function POST(req: Request) {
         const denied = await verifyActorPassword(me, b.current_password);
         if (denied) return denied;
       }
-      const exceeding = capsExceedActor(me, newCaps, oldCaps);
+      const exceeding = capsExceedActor(me, newCaps);
       if (exceeding.length) return fail(`Anda tidak dapat memberikan capability yang tidak Anda miliki: ${exceeding.join(', ')}.`, 403);
 
       const exist = await queryOne('SELECT id FROM users WHERE username=? AND id<>?', [username, id]);

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { json, fail, ok, requireCap, serverError } from '@/lib/server/auth';
 import { runCronJob, saveCronSettings } from '@/lib/server/cron';
-import { retrySyncJob } from '@/lib/server/sync';
+import { retryAllSyncJobs, retrySyncJob } from '@/lib/server/sync';
 async function POST(req: Request) {
   const u = await requireCap(req,'cron.run'); if (u instanceof Response) return u;
   const body = await req.json().catch(()=>({} as any));
@@ -10,6 +10,12 @@ async function POST(req: Request) {
       const result = await retrySyncJob(Number(body.job_id || 0));
       return json({...result,success:result.success !== false,message:result.message || 'Retry selesai.'});
     } catch(e:any) { return serverError('[cron retry_sync]', e, 'Retry gagal.'); }
+  }
+  if (body.action === 'retry_sync_all') {
+    try {
+      const result = await retryAllSyncJobs();
+      return json({...result,success:result.success !== false,message:result.message || 'Retry semua selesai.'});
+    } catch(e:any) { return serverError('[cron retry_sync_all]', e, 'Retry semua gagal.'); }
   }
   if (body.action === 'run') {
     try {
