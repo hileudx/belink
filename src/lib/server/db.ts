@@ -583,6 +583,8 @@ async function initDb() {
       idempotency_key TEXT PRIMARY KEY, batch_id TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT ''
     )`, [], true).catch((e: any) => warnInit('tabel hotspot_batches dibuat', e, 'Idempotency generate voucher akan error sampai tabel ini ada.'));
     await queryExec('CREATE INDEX IF NOT EXISTS idx_sync_jobs_due ON sync_jobs(status, next_attempt_at)', [], true).catch((e: any) => warnInit('index idx_sync_jobs_due dibuat', e, 'Query outbox sinkronisasi bisa lambat, fungsi tetap jalan.'));
+    await queryExec('ALTER TABLE sync_jobs ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 0', [], true).catch((e: any) => warnInit('kolom sync_jobs.version ditambahkan', e, 'Koalesi outbox bisa menghilangkan keadaan terbaru sampai kolom ini ada.'));
+    await queryExec("CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_jobs_dedup_pending ON sync_jobs(dedup_key) WHERE dedup_key IS NOT NULL AND status='pending'", [], true).catch((e: any) => warnUniqueIndex('uq_sync_jobs_dedup_pending', e, 'jaminan satu job pending per dedup_key', "SELECT dedup_key, COUNT(*) AS c FROM sync_jobs WHERE dedup_key IS NOT NULL AND status='pending' GROUP BY dedup_key HAVING COUNT(*) > 1;"));
     // Urutan bawaan halaman Tagihan + saringan belum lunas (audit
     // optimasi 2026-12-30); padanan index SQLite di bawah.
     await queryExec('CREATE INDEX IF NOT EXISTS idx_invoices_batas_bayar ON invoices(batas_bayar, id)', [], true).catch((e: any) => warnInit('index idx_invoices_batas_bayar dibuat', e, 'Halaman Tagihan bisa lambat, fungsi tetap jalan.'));
@@ -748,9 +750,12 @@ async function initDb() {
   await addColumn('ALTER TABLE hotspot_vouchers ADD COLUMN expires_at TEXT', 'kolom hotspot_vouchers.expires_at ditambahkan');
   await addColumn('ALTER TABLE wa_queue ADD COLUMN invoice_id INTEGER', 'kolom wa_queue.invoice_id ditambahkan');
   await addColumn('ALTER TABLE wa_queue ADD COLUMN dedup_key TEXT', 'kolom wa_queue.dedup_key ditambahkan');
+  await addColumn('ALTER TABLE sync_jobs ADD COLUMN version INTEGER NOT NULL DEFAULT 0', 'kolom sync_jobs.version ditambahkan');
   // Index unik kritis di luar loop stmts dan toleran-gagal (pola
   // uq_payments_invoice): sebelumnya di dalam stmts sehingga duplikat
   // lama membuat init gagal total dan semua request error.
+  await rt().sqlite!.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_jobs_dedup_pending ON sync_jobs(dedup_key) WHERE dedup_key IS NOT NULL AND status='pending'")
+    .catch((e: any) => warnUniqueIndex('uq_sync_jobs_dedup_pending', e, 'jaminan satu job pending per dedup_key', "SELECT dedup_key, COUNT(*) AS c FROM sync_jobs WHERE dedup_key IS NOT NULL AND status='pending' GROUP BY dedup_key HAVING COUNT(*) > 1;"));
   await rt().sqlite!.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_hotspot_router_username ON hotspot_vouchers(router_id, username)')
     .catch((e: any) => warnUniqueIndex('uq_hotspot_router_username', e, 'jaminan username voucher unik per router', 'SELECT router_id, username, COUNT(*) AS c FROM hotspot_vouchers GROUP BY router_id, username HAVING COUNT(*) > 1;'));
   await rt().sqlite!.execute('CREATE UNIQUE INDEX IF NOT EXISTS uq_invoices_customer_periode ON invoices(customer_id, periode_bulan)')

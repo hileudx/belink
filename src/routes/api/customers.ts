@@ -3,9 +3,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import crypto from 'node:crypto';
-import { queryAll, queryExec, queryOne, getSetting } from '@/lib/server/db';
+import { queryAll, queryExec, queryOne, getSetting, txRun } from '@/lib/server/db';
 import { fail, hasCapability, json, ok, requireUser } from '@/lib/server/auth';
-import { applyPppoeEnsure, applyPppoeMigrate, enqueueSyncJob, encryptSyncPassword } from '@/lib/server/sync';
+import { applyPppoeEnsure, applyPppoeMigrate, completeSyncJob, enqueueSyncJobTx, encryptSyncPassword } from '@/lib/server/sync';
 import { enqueueWa, renderWa, waTemplate } from '@/lib/server/wa';
 import { customerFilter } from '@/lib/server/customer-filter';
 import { nowJakarta, pppoeUsernameJakarta } from '@/lib/server/time';
@@ -152,27 +152,30 @@ async function POST(req: Request) {
       // Username kosong pada edit tidak boleh tersimpan (secret lama jadi
       // yatim): pertahankan username lama, atau buat baru bila memang kosong.
       if (!pppoe) pppoe = String(old.pppoe_username || '').trim() || pppoeUsernameJakarta();
-      if (photoUrl) {
-        await queryExec('UPDATE customers SET nama_pelanggan=?,alamat=?,whatsapp=?,router_id=?,package_id=?,status=?,pppoe_username=?,foto_rumah=? WHERE id=?', [name,address,phone,routerId || null,packageId,status,pppoe,photoUrl,id]);
-      } else {
-        await queryExec('UPDATE customers SET nama_pelanggan=?,alamat=?,whatsapp=?,router_id=?,package_id=?,status=?,pppoe_username=? WHERE id=?', [name,address,phone,routerId || null,packageId,status,pppoe,id]);
-      }
-      // Edit = migrasi secret (T5): secret baru dibuat/diaktifkan sesuai
-      // paket, password PPPoE baru diterapkan, status isolir memutus sesi,
-      // lalu secret lama (username/router berubah) dinonaktifkan+dihapus.
-      // Kegagalan MikroTik dicatat ke outbox untuk di-retry cron.
-      const migrated = await applyPppoeMigrate(id, Number(old.router_id || 0), String(old.pppoe_username || ''), passwordPppoe);
-      let microMsg = ' ' + migrated.message;
-      if (!migrated.ok) {
-        await enqueueSyncJob('pppoe_migrate', {
+      // Outbox transaksional (audit 2026-12-31): perubahan pelanggan dan
+      // job migrasi secret ditulis dalam transaksi yang sama. Crash
+      // sesudah commit = job pending diterapkan cron; tidak ada jendela
+      // DB berubah tanpa job tercatat.
+      const job = await txRun(async (tx) => {
+        if (photoUrl) {
+          await tx.exec('UPDATE customers SET nama_pelanggan=?,alamat=?,whatsapp=?,router_id=?,package_id=?,status=?,pppoe_username=?,foto_rumah=? WHERE id=?', [name,address,phone,routerId || null,packageId,status,pppoe,photoUrl,id]);
+        } else {
+          await tx.exec('UPDATE customers SET nama_pelanggan=?,alamat=?,whatsapp=?,router_id=?,package_id=?,status=?,pppoe_username=? WHERE id=?', [name,address,phone,routerId || null,packageId,status,pppoe,id]);
+        }
+        return enqueueSyncJobTx(tx, 'pppoe_migrate', {
           customer_id: id,
           old_router_id: Number(old.router_id || 0),
           old_username: String(old.pppoe_username || ''),
           password_enc: encryptSyncPassword(passwordPppoe),
-        }, { customerId: id, routerId: routerId || Number(old.router_id || 0), dedupKey: `pppoe_migrate:${id}` })
-          .catch(e => console.error('[customers edit] enqueue sync gagal', e));
-        microMsg += ' Dijadwalkan sinkronisasi ulang otomatis; lihat menu Cron.';
-      }
+        }, { customerId: id, routerId: routerId || Number(old.router_id || 0), dedupKey: `pppoe_migrate:${id}` });
+      });
+      // Edit = migrasi secret (T5): secret baru dibuat/diaktifkan sesuai
+      // paket, password PPPoE baru diterapkan, status isolir memutus sesi,
+      // lalu secret lama (username/router berubah) dinonaktifkan+dihapus.
+      const migrated = await applyPppoeMigrate(id, Number(old.router_id || 0), String(old.pppoe_username || ''), passwordPppoe);
+      let microMsg = ' ' + migrated.message;
+      if (migrated.ok) await completeSyncJob(job);
+      else microMsg += ' Dijadwalkan sinkronisasi ulang otomatis; lihat menu Cron.';
       // Secret baru yang dibuat saat edit: password default sama dengan
       // username (keputusan pemilik), kecuali operator memberi password.
       if (migrated.createdSecret && !passwordPppoe) {
@@ -189,7 +192,18 @@ async function POST(req: Request) {
     // ada di MikroTik passwordnya tidak ditimpa.
     const defaultPw = !passwordPppoe || passwordPppoe === pppoe;
     if (defaultPw) passwordPppoe = '';
-    const saved = await queryExec("INSERT INTO customers (nama_pelanggan,alamat,whatsapp,pppoe_username,router_id,package_id,status,status_koneksi,foto_rumah,created_at) VALUES (?,?,?,?,?,?,'aktif','offline',?,?)", [name,address,phone,pppoe,routerId || null,packageId,photoUrl || null,nowJakarta()]);
+    const saved = await txRun(async (tx) => {
+      await tx.exec("INSERT INTO customers (nama_pelanggan,alamat,whatsapp,pppoe_username,router_id,package_id,status,status_koneksi,foto_rumah,created_at) VALUES (?,?,?,?,?,?,'aktif','offline',?,?)", [name,address,phone,pppoe,routerId || null,packageId,photoUrl || null,nowJakarta()]);
+      const row = await tx.queryOne('SELECT id FROM customers WHERE pppoe_username=?', [pppoe]);
+      const customerId = Number(row?.id || 0);
+      const job = routerId
+        ? await enqueueSyncJobTx(tx, 'pppoe_ensure', {
+            customer_id: customerId,
+            password_enc: encryptSyncPassword(passwordPppoe),
+          }, { customerId, routerId, dedupKey: `pppoe_ensure:${customerId}` })
+        : null;
+      return { lastInsertId: customerId, job };
+    });
     let microMsg = '';
     if (routerId) {
       const ensured = await applyPppoeEnsure(saved.lastInsertId, passwordPppoe);
@@ -199,12 +213,8 @@ async function POST(req: Request) {
       } else if (ensured.ok && !ensured.createdSecret && defaultPw) {
         microMsg += ' Secret PPPoE sudah ada di MikroTik; password lamanya tidak diubah.';
       }
+      if (ensured.ok) await completeSyncJob(saved.job);
       if (!ensured.ok) {
-        await enqueueSyncJob('pppoe_ensure', {
-          customer_id: saved.lastInsertId,
-          password_enc: encryptSyncPassword(passwordPppoe),
-        }, { customerId: saved.lastInsertId, routerId, dedupKey: `pppoe_ensure:${saved.lastInsertId}` })
-          .catch(e => console.error('[customers create] enqueue sync gagal', e));
         microMsg += ' Dijadwalkan sinkronisasi ulang otomatis; lihat menu Cron.';
         if (defaultPw) {
           microMsg += ` Password PPPoE yang akan dipasang sama dengan username (${pppoe}).`;

@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { queryExec, queryOne } from '@/lib/server/db';
+import { queryOne, txRun } from '@/lib/server/db';
 import { fail, ok, requireCap } from '@/lib/server/auth';
-import { applyPppoeRemove, enqueueSyncJob } from '@/lib/server/sync';
+import { applyPppoeRemove, completeSyncJob, enqueueSyncJobTx } from '@/lib/server/sync';
 import { currentUploadsDir } from '@/lib/server/tenant';
 
 async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -20,22 +20,27 @@ async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
     // bukan meninggalkan kredensial aktif.
     const routerId = Number(customer.router_id || 0);
     const username = String(customer.pppoe_username || '').trim();
-    await queryExec('DELETE FROM customers WHERE id=?', [n]);
-    // Antrean WA pending pelanggan ini tidak boleh terkirim setelah dihapus.
-    await queryExec(
-      "UPDATE wa_queue SET status='cancelled', respon='Dibatalkan: pelanggan dihapus.' WHERE status='pending' AND customer_id=?",
-      [n],
-    ).catch(() => {});
+    // Outbox transaksional: hapus baris + batalkan WA + job hapus secret
+    // satu transaksi. Crash sesudah commit = secret yatim tetap tercatat
+    // sebagai job pending, bukan kredensial aktif tanpa jejak.
+    const job = await txRun(async (tx) => {
+      await tx.exec('DELETE FROM customers WHERE id=?', [n]);
+      await tx.exec(
+        "UPDATE wa_queue SET status='cancelled', respon='Dibatalkan: pelanggan dihapus.' WHERE status='pending' AND customer_id=?",
+        [n],
+      ).catch(() => {});
+      return routerId && username
+        ? enqueueSyncJobTx(tx, 'pppoe_remove', { router_id: routerId, username }, {
+            routerId, dedupKey: `pppoe_remove:${routerId}:${username}`,
+          })
+        : null;
+    });
     let microMsg = '';
     if (routerId && username) {
       const removed = await applyPppoeRemove(routerId, username);
       microMsg = ' ' + removed.message;
-      if (!removed.ok) {
-        await enqueueSyncJob('pppoe_remove', { router_id: routerId, username }, {
-          routerId, dedupKey: `pppoe_remove:${routerId}:${username}`,
-        }).catch(e => console.error('[customers delete] enqueue sync gagal', e));
-        microMsg += ' Penghapusan secret dijadwalkan ulang otomatis; lihat menu Cron.';
-      }
+      if (removed.ok) await completeSyncJob(job);
+      else microMsg += ' Penghapusan secret dijadwalkan ulang otomatis; lihat menu Cron.';
     }
     const photo = String(customer?.foto_rumah || '');
     if (photo.startsWith('/assets/img/')) {

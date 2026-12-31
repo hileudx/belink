@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { routerOS, rosTrap, type RouterOSClient } from './routeros';
-import { queryAll, queryExec, queryOne } from './db';
-import { enqueueSyncJob } from './sync';
+import { queryAll, queryExec, queryOne, txRun } from './db';
+import { enqueueSyncJobTx } from './sync';
 
 // Alfabet voucher tanpa karakter ambigu (0/O, 1/I/L): 32 karakter.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -207,18 +207,22 @@ export function decideVoucherCalendar(
 }
 
 async function markPendingDelete(voucher: any) {
-  await queryExec("UPDATE hotspot_vouchers SET sync_status='pending_delete' WHERE id=?", [voucher.id]);
-  await enqueueSyncJob('hotspot_remove', {
-    voucher_id: Number(voucher.id), router_id: Number(voucher.router_id), username: String(voucher.username),
-  }, { routerId: Number(voucher.router_id), dedupKey: `hotspot_remove:${voucher.id}` })
-    .catch(e => console.error('[voucher expire] enqueue hapus gagal', e));
+  // Status + job hapus satu transaksi: pending_delete tidak pernah
+  // tercatat tanpa job, dan sweep di bawah mengantrekan ulang baris
+  // pending_delete lama yang job-nya hilang (audit 2026-12-31).
+  await txRun(async (tx) => {
+    await tx.exec("UPDATE hotspot_vouchers SET sync_status='pending_delete' WHERE id=?", [voucher.id]);
+    await enqueueSyncJobTx(tx, 'hotspot_remove', {
+      voucher_id: Number(voucher.id), router_id: Number(voucher.router_id), username: String(voucher.username),
+    }, { routerId: Number(voucher.router_id), dedupKey: `hotspot_remove:${voucher.id}` });
+  });
 }
 
 export async function processVoucherExpiry(nowMs = Date.now()) {
   const vouchers = await queryAll(
     `SELECT * FROM hotspot_vouchers
-     WHERE durasi IS NOT NULL AND durasi<>'' AND router_id IS NOT NULL
-       AND sync_status NOT IN ('pending_delete','gagal')
+     WHERE router_id IS NOT NULL
+       AND (sync_status='pending_delete' OR (durasi IS NOT NULL AND durasi<>''))
      ORDER BY router_id ASC, id ASC`);
   let tercatat = 0, terhapus = 0, menungguHapus = 0, routerGagal = 0;
   const byRouter = new Map<number, any[]>();
@@ -227,7 +231,17 @@ export async function processVoucherExpiry(nowMs = Date.now()) {
     list.push(v);
     byRouter.set(Number(v.router_id), list);
   }
-  for (const [routerId, list] of byRouter) {
+  for (const [routerId, allList] of byRouter) {
+    // pending_delete (termasuk yang job-nya hilang/enqueue lama gagal)
+    // selalu diantrekan ulang ke outbox, tidak yatim selamanya.
+    const list: any[] = [];
+    for (const v of allList) {
+      if (String(v.sync_status || '') === 'pending_delete') {
+        await markPendingDelete(v).catch(e => console.error('[voucher expire] antre ulang hapus gagal', e));
+        menungguHapus++;
+      } else list.push(v);
+    }
+    if (!list.length) continue;
     const router = await queryOne('SELECT * FROM routers WHERE id=?', [routerId]);
     const client = router ? routerOS(router, 8000) : null;
     if (!router || !client || !await client.connect()) {
@@ -277,6 +291,11 @@ export async function processVoucherExpiry(nowMs = Date.now()) {
               if (err) throw new Error(err);
             }
             if (user?.['.id']) {
+              const pwMatch = String(user.password || '') === String(v.password || '');
+              const batchMatch = v.batch_id && String(user.comment || '').includes(String(v.batch_id));
+              if (!pwMatch && !batchMatch) {
+                throw new Error(`User hotspot ${username} tidak cocok dengan voucher ini; tidak dihapus.`);
+              }
               const out = await client.talk(['/ip/hotspot/user/remove', `=.id=${user['.id']}`]);
               const err = rosTrap(out);
               if (err) throw new Error(err);

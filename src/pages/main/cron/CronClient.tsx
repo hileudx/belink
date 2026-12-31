@@ -1,16 +1,17 @@
 import { apiSend, useApiMutation } from '@/lib/client/query';
 import * as React from 'react'; import { toast } from 'sonner'; import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"; import { Button } from "@/components/ui/button"; import { Input } from "@/components/ui/input"; import { Label } from "@/components/ui/label"; import { Switch } from "@/components/ui/switch"; import { Badge } from "@/components/ui/badge"; import { Loader2, Play } from 'lucide-react';
 import { formatTanggalWaktu } from '@/lib/client/format';
-export default function CronClient({jobs,syncJobs}:any){ const [b,setB]=React.useState(false); const [runKey,setRunKey]=React.useState(''); const [retryId,setRetryId]=React.useState(0);
+export default function CronClient({jobs,syncJobs}:any){ const [b,setB]=React.useState(false); const [runKey,setRunKey]=React.useState(''); const [retryId,setRetryId]=React.useState(0); const [retryAll,setRetryAll]=React.useState(false);
  const [vals,setVals]=React.useState(()=>Object.fromEntries(jobs.map((j:any)=>[j.key,{enabled:!!j.enabled,interval:String(j.interval||5)}])));
  const set=(k:string,field:string,v:any)=>setVals((s:any)=>({...s,[k]:{...s[k],[field]:v}}));
  const cronMutation=useApiMutation((body:any)=>apiSend('/api/cron',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),[['cron'],['wa-logs'],['customers'],['hotspot']]);
  async function save(){ setB(true); const body:any={}; for(const j of jobs){ body[`cron_${j.key}_enabled`]=vals[j.key]?.enabled?1:0; body[`cron_${j.key}_interval_min`]=vals[j.key]?.interval; } try{ const d=await cronMutation.mutateAsync(body); toast.success(d.message||'OK'); }catch(e:any){toast.error(e?.message||'Gagal')} finally{setB(false);} }
  async function run(key:string){ setRunKey(key); try{ const d=await cronMutation.mutateAsync({action:'run',key}); toast.success(d.message||'Job selesai'); }catch(e:any){toast.error(e?.message||'Gagal')} finally{setRunKey('');} }
  async function retrySync(jobId:number){ setRetryId(jobId); try{ const d=await cronMutation.mutateAsync({action:'retry_sync',job_id:jobId}); toast.success(d.message||'Retry selesai'); }catch(e:any){toast.error(e?.message||'Retry gagal')} finally{setRetryId(0);} }
+ async function retrySyncAll(){ setRetryAll(true); try{ const d=await cronMutation.mutateAsync({action:'retry_sync_all'}); toast.success(d.message||'Retry semua selesai'); }catch(e:any){toast.error(e?.message||'Retry gagal')} finally{setRetryAll(false);} }
  const syncList=syncJobs?.jobs||[];
  return (<div className="space-y-4">
-  <Card><CardHeader><CardTitle className="flex items-center justify-between gap-2"><span>Sinkronisasi MikroTik (Outbox)</span>{syncJobs&&(syncJobs.pending||syncJobs.failed)?<Badge variant="destructive">{syncJobs.pending||0} pending • {syncJobs.failed||0} gagal</Badge>:<Badge variant="secondary">Bersih</Badge>}</CardTitle></CardHeader>
+  <Card><CardHeader><CardTitle className="flex items-center justify-between gap-2"><span>Sinkronisasi MikroTik (Outbox)</span><span className="flex items-center gap-2">{syncJobs&&(syncJobs.pending||syncJobs.failed)?<><Badge variant="destructive">{syncJobs.pending||0} pending • {syncJobs.failed||0} gagal</Badge><Button type="button" size="sm" variant="outline" disabled={retryAll} onClick={retrySyncAll}>{retryAll?<Loader2 className="animate-spin"/>:null}Retry Semua</Button></>:<Badge variant="secondary">Bersih</Badge>}</span></CardTitle></CardHeader>
   {syncList.length?<CardContent><div className="space-y-2">{syncList.map((j:any)=>(
    <div key={j.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
     <div className="min-w-0"><span className="font-mono text-xs">{j.kind}</span>{j.nama_pelanggan?<span> • {j.nama_pelanggan}</span>:null} <Badge variant={j.status==='failed'?'destructive':'secondary'}>{j.status}</Badge>

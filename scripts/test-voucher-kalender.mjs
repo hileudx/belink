@@ -13,10 +13,10 @@ let src = fs.readFileSync(path.join(repo, 'src/lib/server/hotspot.ts'), 'utf8');
 src = src
   .replace("import { routerOS, rosTrap, type RouterOSClient } from './routeros';",
     'const routerOS = globalThis.__mockRouterOS; const rosTrap = (rows) => { const t = (rows || []).find(r => r.__trap); return t ? t.message : null; };')
-  .replace("import { queryAll, queryExec, queryOne } from './db';",
-    'const queryAll = globalThis.__mockQueryAll; const queryExec = globalThis.__mockQueryExec; const queryOne = globalThis.__mockQueryOne;')
-  .replace("import { enqueueSyncJob } from './sync';",
-    'const enqueueSyncJob = globalThis.__mockEnqueue;');
+  .replace("import { queryAll, queryExec, queryOne, txRun } from './db';",
+    'const queryAll = globalThis.__mockQueryAll; const queryExec = globalThis.__mockQueryExec; const queryOne = globalThis.__mockQueryOne; const txRun = async (fn) => fn({ exec: globalThis.__mockQueryExec, queryOne: globalThis.__mockQueryOne });')
+  .replace("import { enqueueSyncJobTx } from './sync';",
+    'const enqueueSyncJobTx = async (_tx, kind, payload) => globalThis.__mockEnqueue(kind, payload);');
 assert.ok(!src.includes("from './"), 'semua import server harus ter-stub');
 
 const now = Date.parse('2026-12-29T12:00:00.000Z');
@@ -29,7 +29,7 @@ let talkLog = [];
 let enqueued = [];
 let connectOk = true;
 
-globalThis.__mockQueryAll = async () => vouchers.filter(v => v.durasi && v.sync_status !== 'pending_delete' && v.sync_status !== 'gagal');
+globalThis.__mockQueryAll = async () => vouchers.filter(v => v.sync_status === 'pending_delete' || v.durasi);
 globalThis.__mockQueryOne = async () => ({ id: 1, ip_address: '10.0.0.1' });
 globalThis.__mockEnqueue = async (kind, payload) => { enqueued.push({ kind, payload }); return 1; };
 globalThis.__mockQueryExec = async (sql, params) => {
@@ -130,5 +130,16 @@ out = await processVoucherExpiry(now);
 assert.equal(out.menungguHapus, 1);
 assert.equal(vouchers[0].sync_status, 'pending_delete');
 assert.equal(enqueued[0].kind, 'hotspot_remove');
+
+// pending_delete yatim (job hilang, tanpa durasi): diantrekan ulang, tidak yatim selamanya.
+connectOk = true;
+enqueued = [];
+vouchers = [
+  { id: 6, router_id: 1, username: 'YATIM', durasi: '', sync_status: 'pending_delete', first_login_at: null, expires_at: null },
+];
+out = await processVoucherExpiry(now);
+assert.equal(out.menungguHapus, 1, 'pending_delete yatim diantrekan ulang');
+assert.equal(enqueued[0].kind, 'hotspot_remove');
+assert.equal(enqueued[0].payload.voucher_id, 6);
 
 console.log('test-voucher-kalender: OK');
