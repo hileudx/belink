@@ -95,9 +95,11 @@ export default function MobileBottomNav({ user, loggingOut, onLogout }: any) {
             </SheetHeader>
             <div className="px-4 pb-6">
               {groups.map((g: any) => (
-                <div key={g.label} className="mb-4">
-                  <p className="mb-1 px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{g.label}</p>
-                  <div className="grid grid-cols-2 gap-1">
+                <div key={g.label} className="mb-5">
+                  <p className="mb-2 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{g.label}</p>
+                  {/* Grid ikon 4 kolom seperti aplikasi native: ikon garis
+                      biru langit di ubin membulat, label di bawahnya. */}
+                  <div className="grid grid-cols-4 gap-x-2 gap-y-4">
                     {g.items.map((it: any) => {
                       const Icon = it.icon;
                       const active = pathname === it.href.split("?")[0];
@@ -106,13 +108,26 @@ export default function MobileBottomNav({ user, loggingOut, onLogout }: any) {
                           <Link
                             to={it.href}
                             aria-current={active ? "page" : undefined}
-                            className={cn(
-                              "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium",
-                              active ? "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300" : "text-foreground",
-                            )}
+                            className="flex flex-col items-center gap-1.5 text-center"
                           >
-                            <Icon className="size-5 shrink-0" />
-                            <span className="truncate">{it.label}</span>
+                            <span
+                              className={cn(
+                                "flex size-14 items-center justify-center rounded-2xl border",
+                                active
+                                  ? "border-transparent bg-[linear-gradient(135deg,#38bdf8,#0284c7)] text-white shadow-sm shadow-sky-500/30"
+                                  : "border-sky-100 bg-sky-50 text-sky-600 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300",
+                              )}
+                            >
+                              <Icon className="size-6" strokeWidth={1.8} />
+                            </span>
+                            <span
+                              className={cn(
+                                "line-clamp-2 min-h-8 text-[11px] leading-tight font-medium",
+                                active ? "text-sky-700 dark:text-sky-300" : "text-foreground",
+                              )}
+                            >
+                              {it.label}
+                            </span>
                           </Link>
                         </SheetClose>
                       );
