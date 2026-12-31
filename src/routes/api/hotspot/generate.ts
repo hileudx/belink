@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { queryAll, queryExec, queryOne, txRun } from '@/lib/server/db';
 import { fail, json, requireCap } from '@/lib/server/auth';
 import { nowLocalString } from '@/lib/server/helpers';
-import { makeBatchId, pushHotspotUsers, randomCode, removeHotspotUser, sanitizePrefix, type VoucherUser } from '@/lib/server/hotspot';
+import { makeBatchId, parseDurasiMs, pushHotspotUsers, randomCode, removeHotspotUser, sanitizePrefix, type VoucherUser } from '@/lib/server/hotspot';
 import { completeSyncJob, enqueueSyncJobTx, type EnqueuedJob } from '@/lib/server/sync';
 
 const MAX_JUMLAH = 200;
@@ -26,6 +26,9 @@ async function POST(req: Request) {
   const pkg = await queryOne('SELECT * FROM packages WHERE id=?', [packageId]);
   if (!pkg) return fail('Paket tidak ditemukan.', 404);
   if (String(pkg.tipe || 'pppoe') !== 'hotspot') return fail('Paket yang dipilih bukan paket hotspot. Buat paket bertipe Hotspot di menu Paket.', 400);
+  if (parseDurasiMs(String(pkg.durasi || '')) <= 0) {
+    return fail('Paket hotspot ini belum punya durasi masa berlaku. Isi durasi paket (mis. 1d, 30d) di menu Paket dulu agar voucher tidak berlaku selamanya.', 400);
+  }
   const router = await queryOne('SELECT * FROM routers WHERE id=?', [routerId]);
   if (!router) return fail('Router tidak ditemukan.', 404);
 
@@ -84,53 +87,56 @@ async function POST(req: Request) {
     return fail(`Tidak bisa membuat ${jumlah} username unik. Perpanjang kode atau coba lagi.`, 400);
   }
 
-  // Catat batch idempotency sebelum membuat voucher: pemenang race yang
-  // meng-insert kunci ini yang melanjutkan; yang kalah mengembalikan batch
-  // pemenang.
-  if (idempotencyKey) {
-    const claimed = await queryExec(
-      'INSERT INTO hotspot_batches (idempotency_key, batch_id, created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING',
-      [idempotencyKey, batchId, nowLocalString()]);
-    if (!claimed.changes) {
-      const winner = await queryOne(
-        'SELECT batch_id FROM hotspot_batches WHERE idempotency_key=?', [idempotencyKey]);
-      const vouchers = winner ? await queryAll(
-        'SELECT v.*, r.lokasi_site AS router_name, r.ip_address AS router_ip FROM hotspot_vouchers v LEFT JOIN routers r ON r.id=v.router_id WHERE v.batch_id=? ORDER BY v.id ASC',
-        [winner.batch_id]) : [];
-      return json({
-        success: true,
-        message: 'Batch ini sedang/sudah dibuat (idempotency key sama); menampilkan batch yang sama.',
-        batch_id: winner?.batch_id || batchId, vouchers, gagal: [], duplikat: true,
-      });
-    }
-  }
-
-  // T6: insert baris pending DULU, baru push ke MikroTik, lalu tandai
-  // aktif/gagal. Kegagalan di tengah tidak meninggalkan voucher hidup tanpa
-  // catatan DB; yang gagal masuk outbox untuk di-retry cron.
+  // Klaim idempotency + semua baris voucher + job outbox dalam SATU
+  // transaksi (audit 2026-12-31): sebelumnya kunci diklaim sebelum
+  // voucher dibuat, jadi crash di antaranya membuat retry
+  // mengembalikan batch kosong/parsial selamanya. Sekarang klaim dan
+  // voucher lahir bersama atau tidak sama sekali; yang kalah race
+  // mengembalikan batch pemenang yang utuh.
   const createdAt = nowLocalString();
   const pending: Array<{ id: number; user: VoucherUser; job: EnqueuedJob }> = [];
   const gagal: Array<{ username: string; message: string }> = [];
-  for (const v of users) {
-    // Baris voucher + job buat di MikroTik satu transaksi: crash sesudah
-    // commit tetap diterapkan cron, bukan voucher pending tanpa job.
-    const inserted = await txRun(async (tx) => {
+  const claim = await txRun(async (tx) => {
+    if (idempotencyKey) {
+      const claimed = await tx.exec(
+        'INSERT INTO hotspot_batches (idempotency_key, batch_id, created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING',
+        [idempotencyKey, batchId, createdAt]);
+      if (!claimed.changes) {
+        const winner = await tx.queryOne(
+          'SELECT batch_id FROM hotspot_batches WHERE idempotency_key=?', [idempotencyKey]);
+        return { winnerBatchId: String(winner?.batch_id || '') };
+      }
+    }
+    for (const v of users) {
       const res = await tx.exec(
         `INSERT INTO hotspot_vouchers (router_id, package_id, batch_id, username, password, mode, profile, nama_paket, harga, durasi, status, sync_status, created_by, created_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,'nonaktif','pending',?,?) ON CONFLICT DO NOTHING`,
         [routerId, packageId, batchId, v.username, v.password, mode, v.profile,
           String(pkg.nama_paket || ''), Number(pkg.harga || 0), v.durasi, (u as any).id, createdAt]);
-      if (!res.changes) return null;
+      if (!res.changes) {
+        gagal.push({ username: v.username, message: 'Username sudah tercatat di aplikasi untuk router ini.' });
+        continue;
+      }
       const row = await tx.queryOne('SELECT id FROM hotspot_vouchers WHERE router_id=? AND username=?', [routerId, v.username]);
       const id = Number(row?.id || 0);
       const job = await enqueueSyncJobTx(tx, 'hotspot_create', { voucher_id: id }, {
         routerId, dedupKey: `hotspot_create:${id}`,
       });
-      return { id, job };
+      pending.push({ id, user: v, job });
+    }
+    return { winnerBatchId: '' };
+  });
+  if (claim.winnerBatchId) {
+    const vouchers = await queryAll(
+      'SELECT v.*, r.lokasi_site AS router_name, r.ip_address AS router_ip FROM hotspot_vouchers v LEFT JOIN routers r ON r.id=v.router_id WHERE v.batch_id=? ORDER BY v.id ASC',
+      [claim.winnerBatchId]);
+    return json({
+      success: true,
+      message: 'Batch ini sudah pernah dibuat (idempotency key sama); menampilkan batch yang sama.',
+      batch_id: claim.winnerBatchId, vouchers, gagal: [], duplikat: true,
     });
-    if (inserted?.id) pending.push({ id: inserted.id, user: v, job: inserted.job });
-    else gagal.push({ username: v.username, message: 'Username sudah tercatat di aplikasi untuk router ini.' });
   }
+
   if (!pending.length) {
     return json({ success: false, message: 'Semua username voucher bentrok dengan data yang sudah ada. Coba lagi.', gagal, batch_id: batchId }, 409);
   }

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { saveSetting } from '@/lib/server/db';
 import { fail, json, ok, requireCap, serverError } from '@/lib/server/auth';
-import { normalizeWaPhone, sendWa } from '@/lib/server/wa';
+import { enqueueWa, kickWaQueue, normalizeWaPhone } from '@/lib/server/wa';
 import { currentScope, scopeKey } from '@/lib/server/tenant';
 
 // Cooldown tes WA: maks 1x/menit per (tenant, user) — user id sama di
@@ -33,8 +33,15 @@ async function POST(req: Request) {
       return res;
     }
     testCooldown.set(cooldownKey, now);
-    const result = await sendWa(0,'tes',phone,'Tes WhatsApp Belink: pesan ini menandakan koneksi benar.');
-    return json({ success:result.ok, message:result.message });
+    // Tes pun lewat antrean (satu jalur WA); proses dipicu sekarang
+    // dan tetap menghormati jam kirim.
+    const queued = await enqueueWa({
+      customerId: 0, tipe: 'tes', target: phone,
+      pesan: 'Tes WhatsApp Belink: pesan ini menandakan koneksi benar.',
+      dedupKey: `tes:${cooldownKey}:${now}`,
+    });
+    kickWaQueue();
+    return json({ success:queued, message:queued ? 'Pesan tes diantrekan (terkirim dalam jam kirim).' : 'Pesan tes gagal diantrekan.' });
   }
   // Update parsial: hanya kunci yang dikirim yang diubah, kunci lain
   // tidak tersentuh. Semua divalidasi dulu sebelum ada yang disimpan.

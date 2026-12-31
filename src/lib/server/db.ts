@@ -92,6 +92,22 @@ async function waitDbDrained(timeoutMs: number): Promise<boolean> {
   }
 }
 
+// Gerbang impor level-job (audit 2026-12-31): job panjang (antrean WA
+// tidur antar pesan, cron) memegang satu slot gerbang selama SELURUH
+// job, bukan per query. Tanpa ini impor DB bisa mengganti file di
+// tengah job: job lanjut mengirim dari snapshot DB lama lalu menulis
+// statusnya ke DB baru (WA dobel/status salah). Dengan slot job,
+// impor menunggu job selesai (maks 30 detik lalu impor dibatalkan
+// tanpa mengubah DB) — tidak pernah mengganti file di tengah job.
+// Query di dalam job tetap mengambil slotnya sendiri seperti biasa.
+export async function withDbJob<T>(fn: () => Promise<T>): Promise<T> {
+  const release = acquireDbSlot();
+  try {
+    await ensureDb();
+    return await fn();
+  } finally { release(); }
+}
+
 function cwd() { return process.cwd(); }
 
 export function isTurso() { return rt().tursoMode; }
@@ -633,6 +649,25 @@ async function initDb() {
   // pragma per-koneksi tidak dijamin bertahan antar request HTTP, jadi
   // tidak diklaim: integritas di sana bertumpu pada guard aplikasi.
   if (!rt().tursoMode) {
+    // WAL + busy_timeout (audit 2026-12-31): mode delete +
+    // busy_timeout=0 membuat tabrakan tulis langsung SQLITE_BUSY
+    // (hanya pay_invoice yang retry). WAL membiarkan pembaca jalan
+    // bersama penulis; busy_timeout membuat penulis menunggu kunci
+    // sampai 5 detik. synchronous=NORMAL adalah pasangan baku WAL
+    // (aman dari crash aplikasi; hanya kehilangan transaksi terakhir
+    // pada mati listrik mendadak). Ekspor/impor sudah checkpoint
+    // WAL sebelum file dipindah (checkpointAndVerify).
+    try {
+      const jm = await rt().sqlite!.execute('PRAGMA journal_mode=WAL');
+      const mode = String((jm.rows[0] as any)?.journal_mode || '');
+      if (mode.toLowerCase() !== 'wal') {
+        console.warn(`[init] PERINGATAN: journal_mode=${mode || '?'} (bukan WAL); tabrakan tulis bisa SQLITE_BUSY.`);
+      }
+      await rt().sqlite!.execute('PRAGMA busy_timeout=5000');
+      await rt().sqlite!.execute('PRAGMA synchronous=NORMAL');
+    } catch (e: any) {
+      console.warn('[init] PERINGATAN: PRAGMA WAL/busy_timeout gagal dipasang.', e?.message || e);
+    }
     await rt().sqlite!.execute('PRAGMA foreign_keys=ON');
     const fk = await rt().sqlite!.execute('PRAGMA foreign_keys');
     const fkOn = Number((fk.rows[0] as any)?.foreign_keys ?? 0) === 1;
@@ -659,7 +694,7 @@ async function initDb() {
     `CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT, nama_pelanggan TEXT NOT NULL, alamat TEXT, whatsapp TEXT, pppoe_username TEXT,
       router_id INTEGER REFERENCES routers(id) ON DELETE SET NULL, package_id INTEGER REFERENCES packages(id) ON DELETE SET NULL,
-      status TEXT NOT NULL DEFAULT 'aktif' CHECK(status IN ('aktif','isolir')), status_koneksi TEXT DEFAULT 'offline',
+      status TEXT NOT NULL DEFAULT 'aktif' CHECK(status IN ('aktif','isolir')), isolir_manual INTEGER NOT NULL DEFAULT 0, status_koneksi TEXT DEFAULT 'offline',
       ip TEXT, last_seen TEXT, foto_rumah TEXT, created_at TEXT DEFAULT (datetime('now','localtime'))
     )`,
     `CREATE TABLE IF NOT EXISTS invoices (
@@ -680,7 +715,7 @@ async function initDb() {
     )`,
     `CREATE TABLE IF NOT EXISTS wa_queue (
       id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, invoice_id INTEGER, tipe TEXT, target TEXT, pesan TEXT,
-      dedup_key TEXT,
+      dedup_key TEXT, image_path TEXT,
       status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, respon TEXT,
       scheduled_at TEXT DEFAULT (datetime('now','localtime')), sent_at TEXT, created_at TEXT DEFAULT (datetime('now','localtime'))
     )`,
@@ -750,6 +785,8 @@ async function initDb() {
   await addColumn('ALTER TABLE hotspot_vouchers ADD COLUMN expires_at TEXT', 'kolom hotspot_vouchers.expires_at ditambahkan');
   await addColumn('ALTER TABLE wa_queue ADD COLUMN invoice_id INTEGER', 'kolom wa_queue.invoice_id ditambahkan');
   await addColumn('ALTER TABLE wa_queue ADD COLUMN dedup_key TEXT', 'kolom wa_queue.dedup_key ditambahkan');
+  await addColumn('ALTER TABLE wa_queue ADD COLUMN image_path TEXT', 'kolom wa_queue.image_path ditambahkan');
+  await addColumn('ALTER TABLE customers ADD COLUMN isolir_manual INTEGER NOT NULL DEFAULT 0', 'kolom customers.isolir_manual ditambahkan');
   await addColumn('ALTER TABLE sync_jobs ADD COLUMN version INTEGER NOT NULL DEFAULT 0', 'kolom sync_jobs.version ditambahkan');
   // Index unik kritis di luar loop stmts dan toleran-gagal (pola
   // uq_payments_invoice): sebelumnya di dalam stmts sehingga duplikat
@@ -921,6 +958,19 @@ async function installDbFile(candidate: string, dbPath: string, keepCandidate = 
   // Verifikasi file yang benar-benar terpasang, sebelum init menulis apa pun.
   await checkpointAndVerify(dbPath);
   await ensureDb(true);
+  // Uji asap skema sesudah init (audit 2026-12-31): DB yang lolos
+  // validasi awal tapi kurang kolom yang dipakai query inti harus
+  // gagal DI SINI agar rollback jalan, bukan dashboard 500 permanen
+  // sesudah impor dinyatakan sukses.
+  await queryAll(
+    `SELECT (SELECT COUNT(*) FROM users) AS u,
+            (SELECT COUNT(*) FROM customers WHERE status='aktif' AND status_koneksi='online') AS c,
+            (SELECT COUNT(*) FROM invoices WHERE status NOT IN ('paid','lunas')) AS i,
+            (SELECT COUNT(*) FROM routers) AS r,
+            (SELECT COUNT(*) FROM packages) AS p,
+            (SELECT COUNT(*) FROM wa_queue WHERE status='pending') AS w`,
+    [], true,
+  );
 }
 
 // Ganti DB lokal dengan file src (sudah divalidasi pemanggil).

@@ -1,6 +1,6 @@
-import { getSetting, queryAll, queryExec, queryOne, txExecResult } from './db';
+import { getSetting, queryAll, queryExec, queryOne, txExecResult, withDbJob } from './db';
 import { renderReceipt } from './receipt';
-import { acquireLease, releaseLease } from './sync';
+import { acquireLease, releaseLease, renewLease } from './sync';
 import { jakartaPlusMinutes, nowJakarta, timeJakartaHHMM, todayJakarta } from './time';
 import { baileysConnected, baileysStatus, sendBaileysImage, sendBaileysText, startBaileys, stopBaileys } from './baileys';
 import { currentScope, scopeKey } from './tenant.ts';
@@ -61,17 +61,44 @@ export async function renderWa(template: string, data: Record<string, any>) {
 // untuk kunci yang sama. Mengembalikan true bila baris baru benar-benar masuk.
 export async function enqueueWa(opts: {
   customerId: number; invoiceId?: number | null; tipe: string;
-  target: string; pesan: string; dedupKey?: string | null;
+  target: string; pesan: string; dedupKey?: string | null; imagePath?: string | null;
 }): Promise<boolean> {
   if (!opts.pesan.trim()) return false;
   // scheduled_at/created_at eksplisit Asia/Jakarta: default kolom
   // datetime('now','localtime') bergantung timezone server/DB.
   const now = nowJakarta();
   const res = await queryExec(
-    "INSERT INTO wa_queue (customer_id, invoice_id, tipe, target, pesan, dedup_key, status, scheduled_at, created_at) VALUES (?,?,?,?,?,?,'pending',?,?) ON CONFLICT DO NOTHING",
-    [opts.customerId || null, opts.invoiceId ?? null, opts.tipe, opts.target, opts.pesan, opts.dedupKey ?? null, now, now],
+    "INSERT INTO wa_queue (customer_id, invoice_id, tipe, target, pesan, dedup_key, image_path, status, scheduled_at, created_at) VALUES (?,?,?,?,?,?,?,'pending',?,?) ON CONFLICT DO NOTHING",
+    [opts.customerId || null, opts.invoiceId ?? null, opts.tipe, opts.target, opts.pesan, opts.dedupKey ?? null, opts.imagePath ?? null, now, now],
   );
   return res.changes > 0;
+}
+
+// Varian transaksional: antrean WA ditulis dalam transaksi yang sama
+// dengan perubahan DB pemicunya (generate tagihan massal), jadi crash
+// di antara insert tagihan dan enqueue tidak menghilangkan WA
+// permanen (rerun tersaring NOT EXISTS — audit 2026-12-31).
+export async function enqueueWaTx(
+  tx: { exec: (sql: string, params?: any[]) => Promise<{ changes: number }> },
+  opts: {
+    customerId: number; invoiceId?: number | null; tipe: string;
+    target: string; pesan: string; dedupKey?: string | null; imagePath?: string | null;
+  },
+): Promise<boolean> {
+  if (!opts.pesan.trim()) return false;
+  const now = nowJakarta();
+  const res = await tx.exec(
+    "INSERT INTO wa_queue (customer_id, invoice_id, tipe, target, pesan, dedup_key, image_path, status, scheduled_at, created_at) VALUES (?,?,?,?,?,?,?,'pending',?,?) ON CONFLICT DO NOTHING",
+    [opts.customerId || null, opts.invoiceId ?? null, opts.tipe, opts.target, opts.pesan, opts.dedupKey ?? null, opts.imagePath ?? null, now, now],
+  );
+  return res.changes > 0;
+}
+
+// Picu proses antrean sekarang (tanpa menunggu cron), tetap menghormati
+// jam kirim/jeda/dedup. Fire-and-forget: kegagalan proses tidak
+// menggagalkan pemanggil; pesan tetap pending untuk cron berikutnya.
+export function kickWaQueue() {
+  void processWaQueue(false).catch((e) => console.error('[wa] proses antrean gagal', e));
 }
 
 // Batalkan antrean tagihan pending untuk tagihan yang baru lunas, termasuk
@@ -143,6 +170,12 @@ export async function waLogout() {
   return { message:'Sesi WhatsApp dikeluarkan. Hubungkan lagi untuk scan QR baru.' };
 }
 
+// Satu jalur WA (audit 2026-12-31): kwitansi/tagihan per tagihan
+// TIDAK lagi dikirim langsung melewati dedup/jam kirim/jeda, melainkan
+// diantrekan seperti jalur massal lalu proses antrean dipicu sekarang
+// (tetap di dalam jam kirim). Kwitansi gambar ikut antrean lewat
+// image_path; dedup kwitansi sekali per tagihan, tagihan sekali per
+// hari. Mengembalikan ok=true bila terantre (atau sudah terantre).
 export async function sendInvoiceWhatsApp(invoice:any,admin:string,forcePaid=false) {
   const phone=normalizeWaPhone(String(invoice.whatsapp || ''));
   if(!phone)return {ok:false,message:'Nomor WA pelanggan kosong/tidak valid.'};
@@ -152,18 +185,28 @@ export async function sendInvoiceWhatsApp(invoice:any,admin:string,forcePaid=fal
   const amount='Rp '+new Intl.NumberFormat('id-ID').format(Number(invoice.total_tagihan || 0));
   const paidDate=String(invoice.tanggal_lunas || todayJakarta());
   const vars={nama:invoice.nama_pelanggan,periode:invoice.periode_bulan,nominal:amount,nomor:invoice.nomor_tagihan,jatuh_tempo:invoice.batas_bayar,tanggal_lunas:paidDate,admin};
+  const template=await waTemplate(templateKey);
+  const message=await renderWa(template,vars);
+  if(!message.trim())return {ok:false,message:'Template WA kosong.'};
+  let imagePath: string | null = null;
   if(paid && (await getSetting('wa_kwitansi_image','1'))==='1') {
     try {
       const receipt=await renderReceipt({number:String(invoice.nomor_tagihan || 'x'),paidDate,customer:String(invoice.nama_pelanggan || ''),period:String(invoice.periode_bulan || ''),amount:Number(invoice.total_tagihan || 0),admin});
-      const captionTpl=await waTemplate('wa_tpl_kwitansi');
-      const caption=await renderWa(captionTpl,vars);
-      const result=await sendWaImage(Number(invoice.customer_id || 0),kind,phone,caption,receipt.fullPath);
-      if(result.ok)return {ok:true,message:`WA ${kind} gambar terkirim.`};
+      imagePath=receipt.fullPath;
     } catch(e) {console.error('[wa receipt]',e);}
   }
-  const template=await waTemplate(templateKey);
-  const message=await renderWa(template,vars);
-  return sendWa(Number(invoice.customer_id || 0),kind,phone,message);
+  const dedupKey=invoice.id
+    ? (paid ? `kwitansi:${invoice.id}` : `tagihan:${invoice.id}:${todayJakarta()}`)
+    : null;
+  const queued=await enqueueWa({
+    customerId:Number(invoice.customer_id || 0),
+    invoiceId:invoice.id?Number(invoice.id):null,
+    tipe:kind,target:phone,pesan:message,dedupKey,imagePath,
+  });
+  kickWaQueue();
+  return queued
+    ? {ok:true,message:`WA ${kind} diantrekan ke ${phone} (terkirim dalam jam kirim).`}
+    : {ok:true,message:`WA ${kind} sudah diantrekan sebelumnya.`};
 }
 
 /**
@@ -185,6 +228,7 @@ export async function queueInvoiceWhatsApp(invoice:any): Promise<{status:'antre'
   try{
     const inserted=await enqueueWa({customerId:Number(invoice.customer_id||0),invoiceId:invoice.id?Number(invoice.id):null,tipe:'tagihan',target:phone,pesan:message,dedupKey});
     if(!inserted) return {status:'lewat',alasan:'sudah diantrekan hari ini',phone};
+    kickWaQueue();
     return {status:'antre',phone};
   }catch(e:any){ return {status:'gagal',alasan:e?.message||'gagal menulis antrean',phone}; }
 }
@@ -195,6 +239,11 @@ export async function queueInvoiceWhatsApp(invoice:any): Promise<{status:'antre'
 // tenant masing-masing sebagai pagar antar-proses).
 const waBusy = (globalThis as typeof globalThis & { __belinkWaBusy?: Set<string> }).__belinkWaBusy ||= new Set<string>();
 export async function processWaQueue(force = false) {
+  // Gerbang impor level-job: file DB tidak diganti di tengah batch WA.
+  return withDbJob(() => processWaQueueInner(force));
+}
+
+async function processWaQueueInner(force = false) {
   const busyKey = scopeKey(currentScope());
   if (waBusy.has(busyKey)) return { success:false,message:'Proses antrean WA sedang berjalan.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
   waBusy.add(busyKey);
@@ -214,13 +263,14 @@ export async function processWaQueue(force = false) {
     };
     const startRaw = await getSetting('wa_jam_mulai','07:00'), endRaw = await getSetting('wa_jam_selesai','21:00');
     const start = jamKeMenit(startRaw, 7 * 60), end = jamKeMenit(endRaw, 21 * 60);
-    const nowStr = timeJakartaHHMM();
-    const now = jamKeMenit(nowStr, 0);
     // Jendela boleh lewat tengah malam (mis. 21:00-05:00). Mulai == selesai
     // berarti jendela kosong (perilaku lama), bukan 24 jam.
-    const dalamJendela = start < end ? (now >= start && now < end)
-      : start > end ? (now >= start || now < end) : false;
-    if (!force && !dalamJendela) return { success:false,message:`Di luar jam kirim (${startRaw}-${endRaw}).`,skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
+    const dalamJendela = () => {
+      const now = jamKeMenit(timeJakartaHHMM(), 0);
+      return start < end ? (now >= start && now < end)
+        : start > end ? (now >= start || now < end) : false;
+    };
+    if (!force && !dalamJendela()) return { success:false,message:`Di luar jam kirim (${startRaw}-${endRaw}).`,skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
     // Belum terhubung: jangan klaim baris apa pun. Antrean tetap pending
     // (attempts tidak naik) dan terkirim setelah QR di-scan.
     if (!(await ensureBaileys())) return { success:false,message:'WhatsApp belum terhubung — antrean menunggu.',skipped:true,sent:0,failed:0,processed:0,cancelled:0 };
@@ -230,7 +280,16 @@ export async function processWaQueue(force = false) {
     // parameter; scheduled_at tersimpan dalam format string yang sama.
     const rows = await queryAll("SELECT * FROM wa_queue WHERE ((status='pending' AND (scheduled_at IS NULL OR scheduled_at<=?)) OR (status='sending' AND scheduled_at IS NOT NULL AND scheduled_at<=?)) ORDER BY id ASC LIMIT ?",[nowJakarta(),nowJakarta(),max]);
     let sent=0, failed=0, processed=0, cancelled=0;
+    const batchStart = Date.now();
     for (const row of rows) {
+      // Jam kirim dicek ulang TIAP pesan (audit 2026-12-31): batch
+      // besar dengan jeda bisa berjalan berjam-jam melewati jam
+      // selesai bila hanya dicek sekali di awal. Sisa antrean tetap
+      // pending untuk jendela berikutnya. Batch juga dibatasi
+      // 25 menit agar lease/gerbang impor tidak tertahan terlalu lama.
+      if (!force && !dalamJendela()) break;
+      if (Date.now() - batchStart > 25 * 60 * 1000) break;
+      if (!(await renewLease('wa_queue', leaseToken, 30 * 60 * 1000))) break;
       const claimNow = nowJakarta();
       const claimed = await txExecResult([["UPDATE wa_queue SET status='sending',scheduled_at=? WHERE id=? AND ((status='pending' AND (scheduled_at IS NULL OR scheduled_at<=?)) OR (status='sending' AND scheduled_at<=?))",jakartaPlusMinutes(10),row.id,claimNow,claimNow]]);
       if (!claimed[0]) continue;
@@ -272,7 +331,10 @@ export async function processWaQueue(force = false) {
         await queryExec("UPDATE wa_queue SET status='cancelled',respon=? WHERE id=? AND status='sending'",[cancelReason,row.id]);
         continue;
       }
-      const result = await sendWa(Number(row.customer_id || 0),tipe,target,String(row.pesan || ''));
+      const result = row.image_path
+        ? await sendWaImage(Number(row.customer_id || 0),tipe,target,String(row.pesan || ''),String(row.image_path))
+            .then(async (r) => r.ok ? r : sendWa(Number(row.customer_id || 0),tipe,target,String(row.pesan || '')))
+        : await sendWa(Number(row.customer_id || 0),tipe,target,String(row.pesan || ''));
       const tries = Number(row.attempts || 0) + 1;
       if (result.ok) {
         sent++;

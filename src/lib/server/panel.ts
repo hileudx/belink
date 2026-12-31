@@ -49,6 +49,7 @@ import {
   type Tenant,
 } from './tenant.ts';
 import { baileysConnected, startBaileys, stopBaileys } from './baileys.ts';
+import { reserveAttempts } from './rate-limit.ts';
 import { closeRemoteLocksForTenant } from './remote.ts';
 import { DB_IMPORT_MAX_BYTES, dbStamp } from './database.ts';
 import {
@@ -196,6 +197,22 @@ export function clearPanelCookie(res: Response) {
   res.headers.append('set-cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
 }
 
+// Logout panel mencabut token yang beredar (audit 2026-12-31):
+// sessionVersion di panel.json dinaikkan, jadi cookie lama (berlaku
+// 7 hari) langsung tidak diterima lagi walau disalin orang lain.
+// Konsekuensi: semua sesi panel ikut keluar — panel hanya punya satu
+// akun superadmin, jadi itu memang yang diinginkan saat logout.
+// Penulisan atomik (tmp + rename, izin 600 dipertahankan).
+export function revokePanelSessions(): void {
+  const admin = panelAdmin();
+  const file = panelFile();
+  if (!admin || !file) return;
+  const next: PanelAdmin = { ...admin, sessionVersion: admin.sessionVersion + 1 };
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
 // Host request untuk cek domain panel, aturan sama dengan middleware:
 // X-Forwarded-Host hanya dipercaya bila TRUST_PROXY=1.
 export function requestHost(req: Request): string {
@@ -220,10 +237,12 @@ export function requirePanel(req: Request): { username: string } | Response {
   return user;
 }
 
-// --- login panel (rate-limit sederhana per IP+username) ---
+// --- login panel (rate-limit per IP+username, reservasi sinkron) ---
+//
+// Percobaan direservasi sebelum bcrypt.compare (rate-limit.ts) agar
+// request paralel tidak melewati batas 5 kegagalan/15 menit sebelum
+// ada yang tercatat (audit 2026-12-31).
 
-type Bucket = { failures: number[] };
-const buckets: Map<string, Bucket> = (globalThis as any).__belinkPanelLoginBuckets ||= new Map();
 const WINDOW_MS = 15 * 60 * 1000;
 
 function clientIp(req: Request) {
@@ -240,23 +259,16 @@ export async function loginPanel(req: Request, usernameRaw: string, password: st
   const admin = panelAdmin();
   if (!admin) throw new PanelError('Panel belum di-setup.', 409);
   const username = String(usernameRaw || '').trim();
-  const key = `${clientIp(req)}|${username.toLowerCase().slice(0, 64)}`;
-  const now = Date.now();
-  const bucket = buckets.get(key) || { failures: [] };
-  bucket.failures = bucket.failures.filter((x) => x > now - WINDOW_MS);
-  if (bucket.failures.length >= 5) {
-    const wait = Math.ceil((bucket.failures[0] + WINDOW_MS - now) / 1000);
-    throw new PanelError(`Terlalu banyak percobaan login gagal. Coba lagi dalam ${wait} detik.`, 429);
+  const key = `panel-login|${clientIp(req)}|${username.toLowerCase().slice(0, 64)}`;
+  const reservation = reserveAttempts([{ key, rule: { windowMs: WINDOW_MS, maxFailures: 5 } }]);
+  if (reservation.waitSec > 0) {
+    throw new PanelError(`Terlalu banyak percobaan login gagal. Coba lagi dalam ${reservation.waitSec} detik.`, 429);
   }
   const match = username === admin.username
     ? await bcrypt.compare(password || '', admin.passwordHash)
     : await bcrypt.compare(password || '', dummyHash).then(() => false);
-  if (!match) {
-    bucket.failures.push(now);
-    buckets.set(key, bucket);
-    throw new PanelError('Username / password salah.', 401);
-  }
-  buckets.delete(key);
+  reservation.commit(match, true);
+  if (!match) throw new PanelError('Username / password salah.', 401);
   return admin;
 }
 
@@ -264,26 +276,19 @@ export async function loginPanel(req: Request, usernameRaw: string, password: st
 // berbahaya dari panel (impor DB tenant mengganti seluruh data tenant
 // itu). Cookie panel yang bocor saja tidak cukup. Salah berulang
 // dikunci sementara seperti login panel (ember terpisah, jadi tidak
-// mengunci login panel itu sendiri).
+// mengunci login panel itu sendiri), dengan reservasi sinkron yang sama.
 export async function verifyPanelPassword(req: Request, username: string, password: string) {
   const admin = panelAdmin();
   if (!admin) throw new PanelError('Panel belum di-setup.', 409);
-  const key = `db-import|${clientIp(req)}|${username.toLowerCase().slice(0, 64)}`;
-  const now = Date.now();
-  const bucket = buckets.get(key) || { failures: [] };
-  bucket.failures = bucket.failures.filter((x) => x > now - WINDOW_MS);
-  if (bucket.failures.length >= 5) {
-    const wait = Math.ceil((bucket.failures[0] + WINDOW_MS - now) / 1000);
-    throw new PanelError(`Terlalu banyak percobaan password salah. Coba lagi dalam ${wait} detik.`, 429);
+  const key = `panel-db-import|${clientIp(req)}|${username.toLowerCase().slice(0, 64)}`;
+  const reservation = reserveAttempts([{ key, rule: { windowMs: WINDOW_MS, maxFailures: 5 } }]);
+  if (reservation.waitSec > 0) {
+    throw new PanelError(`Terlalu banyak percobaan password salah. Coba lagi dalam ${reservation.waitSec} detik.`, 429);
   }
   const match = username === admin.username
     && await bcrypt.compare(password || '', admin.passwordHash);
-  if (!match) {
-    bucket.failures.push(now);
-    buckets.set(key, bucket);
-    throw new PanelError('Password akun panel salah.', 403);
-  }
-  buckets.delete(key);
+  reservation.commit(match, true);
+  if (!match) throw new PanelError('Password akun panel salah.', 403);
 }
 
 // --- kelola tenant ---

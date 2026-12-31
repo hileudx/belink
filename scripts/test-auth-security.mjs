@@ -38,6 +38,14 @@ src = src
   .replace(
     "import { currentTenant, runWithTenant, tenantModeEnabled, type Tenant } from './tenant.ts';",
     'const currentTenant = () => null; const runWithTenant = (_t, fn) => fn(); const tenantModeEnabled = () => false;',
+  )
+  .replace(
+    "import bcrypt from 'bcryptjs';",
+    'const bcrypt = { compare: async () => false };',
+  )
+  .replace(
+    "import { reserveAttempts } from './rate-limit.ts';",
+    'const reserveAttempts = () => ({ waitSec: 0, commit: () => {} });',
   );
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'belink-auth-test-'));
 const modPath = path.join(tmp, 'auth.ts');
@@ -97,22 +105,23 @@ assert.equal(auth.verifySessionToken(tampered), null, 'token diubah harus ditola
 assert.equal(auth.verifySessionToken('bukan-token'), null);
 console.log('OK: token sesi valid diterima, diubah ditolak.');
 
-// --- backoff rate-limit login (fungsi murni dari route asli) ---
-const loginSrc = fs.readFileSync(path.join(repo, 'src/routes/api/auth/login.ts'), 'utf8');
-const start = loginSrc.indexOf('function requiredDelaySec');
-assert.ok(start >= 0, 'requiredDelaySec tidak ditemukan di route login');
-const end = loginSrc.indexOf('\n}\n', start);
-const fnSrc = loginSrc.slice(start, end + 3)
-  .replace('function requiredDelaySec(failures: number, freeFailures: number, capSec: number)',
-           'function requiredDelaySec(failures, freeFailures, capSec)');
-const requiredDelaySec = new Function(`${fnSrc}; return requiredDelaySec;`)();
-assert.equal(requiredDelaySec(0, 3, 120), 0);
-assert.equal(requiredDelaySec(3, 3, 120), 0, '3 kegagalan pertama bebas jeda');
-assert.equal(requiredDelaySec(4, 3, 120), 5);
-assert.equal(requiredDelaySec(5, 3, 120), 10);
-assert.equal(requiredDelaySec(6, 3, 120), 20);
-assert.equal(requiredDelaySec(100, 3, 120), 120, 'jeda ter-cap, bukan lockout permanen');
-console.log('OK: backoff login progresif dan ter-cap.');
+// --- backoff rate-limit login (modul reservasi sinkron, audit menengah) ---
+const rlPath = path.join(tmp, 'rate-limit.ts');
+fs.copyFileSync(path.join(repo, 'src/lib/server/rate-limit.ts'), rlPath);
+const { reserveAttempts } = await import(pathToFileURL(rlPath).href);
+const rule = { windowMs: 15 * 60 * 1000, freeFailures: 3, capSec: 120 };
+// 4 reservasi pertama lolos (3 bebas + 1 yang mulai kena jeda di
+// percobaan berikutnya), sesudah itu jeda progresif ter-cap.
+const tries = Array.from({ length: 8 }, () =>
+  reserveAttempts([{ key: 'tes-login', rule }]));
+assert.deepEqual(tries.slice(0, 4).map((t) => t.waitSec), [0, 0, 0, 0]);
+assert.ok(tries[4].waitSec >= 5, 'percobaan ke-5 kena jeda');
+assert.ok(tries[7].waitSec <= 120, 'jeda ter-cap, bukan lockout permanen');
+// Sukses membersihkan bucket pasangan: login benar tidak dihukum
+// kegagalan lama.
+tries[0].commit(true, true);
+assert.equal(reserveAttempts([{ key: 'tes-login', rule }]).waitSec, 0);
+console.log('OK: backoff login progresif, ter-cap, dan reservasi paralel.');
 
 // --- Reminder WA benar-benar hilang dari kode aktif ---
 const hits = [];

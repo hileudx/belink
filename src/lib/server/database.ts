@@ -14,7 +14,34 @@ export const DB_IMPORT_MAX_BYTES = 64 * 1024 * 1024; // 64 MB
 
 const REQUIRED_TABLES = ['users', 'routers', 'packages', 'customers', 'invoices',
   'payments', 'settings', 'wa_logs', 'wa_queue', 'odp', 'olts'];
-const REQUIRED_USER_COLUMNS = ['id', 'username', 'password', 'name', 'role'];
+// Manifest kolom yang diasumsikan query aplikasi (audit 2026-12-31):
+// sebelumnya hanya kolom users yang dicek, sehingga DB kurang kolom
+// (mis. customers.status_koneksi) lolos impor lalu dashboard 500
+// permanen tanpa rollback. Kolom yang ditambahkan initDb lewat
+// addColumn (permissions, session_version, is_active, foto_rumah,
+// metode, tipe, durasi, sync_status, first_login_at, expires_at,
+// invoice_id/dedup_key/image_path wa_queue, isolir_manual,
+// sync_jobs.version) TIDAK wajib ada — init melengkapinya, jadi DB
+// lama yang masih bisa dimigrasi tetap diterima. Tabel pendukung
+// (hotspot_vouchers, sync_jobs, cron_leases, hotspot_batches) boleh
+// belum ada (init membuatnya), tapi bila ada kolomnya harus lengkap.
+const REQUIRED_COLUMNS: Record<string, string[]> = {
+  users: ['id', 'username', 'password', 'name', 'role'],
+  routers: ['id', 'lokasi_site', 'ip_address', 'api_username', 'api_password', 'api_port', 'status', 'last_check', 'remote_port'],
+  packages: ['id', 'nama_paket', 'harga', 'profile_mikrotik'],
+  customers: ['id', 'nama_pelanggan', 'alamat', 'whatsapp', 'pppoe_username', 'router_id', 'package_id', 'status', 'status_koneksi', 'ip', 'last_seen', 'created_at'],
+  invoices: ['id', 'nomor_tagihan', 'customer_id', 'periode_bulan', 'total_tagihan', 'tanggal_dibuat', 'batas_bayar', 'tanggal_lunas', 'status'],
+  payments: ['id', 'invoice_id', 'nominal_bayar', 'tanggal_bayar', 'diproses_oleh', 'keterangan'],
+  settings: ['kunci', 'nilai'],
+  wa_logs: ['id', 'customer_id', 'tipe', 'target', 'pesan', 'status', 'respon', 'created_at'],
+  wa_queue: ['id', 'customer_id', 'tipe', 'target', 'pesan', 'status', 'attempts', 'respon', 'scheduled_at', 'sent_at', 'created_at'],
+  odp: ['id', 'nama_odp', 'koordinat', 'latitude', 'longitude', 'created_at'],
+  olts: ['id', 'nama_olt', 'lokasi', 'url_remote', 'created_at'],
+  hotspot_vouchers: ['id', 'router_id', 'package_id', 'batch_id', 'username', 'password', 'mode', 'profile', 'nama_paket', 'harga', 'durasi', 'status', 'created_by', 'created_at'],
+  sync_jobs: ['id', 'kind', 'payload', 'dedup_key', 'customer_id', 'router_id', 'status', 'attempts', 'last_error', 'next_attempt_at', 'created_at', 'updated_at'],
+  cron_leases: ['name', 'token', 'expires_at', 'acquired_at'],
+  hotspot_batches: ['idempotency_key', 'batch_id', 'created_at'],
+};
 
 export function dbStamp(): string {
   // 'YYYY-MM-DD HH:MM:SS' Asia/Jakarta -> 'YYYYMMDD-HHMMSS'
@@ -43,11 +70,28 @@ export async function validateSqliteBelink(filePath: string): Promise<{ users: n
     if (missing.length) {
       throw new Error(`Bukan database Belink: tabel ${missing.join(', ')} tidak ada.`);
     }
-    const cols = await client.execute('PRAGMA table_info(users)');
-    const colNames = new Set(cols.rows.map((r) => String((r as Record<string, unknown>).name)));
-    const missingCols = REQUIRED_USER_COLUMNS.filter((c) => !colNames.has(c));
-    if (missingCols.length) {
-      throw new Error(`Skema tabel users tidak cocok: kolom ${missingCols.join(', ')} tidak ada.`);
+    for (const [table, required] of Object.entries(REQUIRED_COLUMNS)) {
+      if (!names.has(table)) continue; // tabel pendukung: init membuatnya
+      const cols = await client.execute(`PRAGMA table_info(${table})`);
+      const colNames = new Set(cols.rows.map((r) => String((r as Record<string, unknown>).name)));
+      const missingCols = required.filter((c) => !colNames.has(c));
+      if (missingCols.length) {
+        throw new Error(`Skema tabel ${table} tidak cocok: kolom ${missingCols.join(', ')} tidak ada. Impor dibatalkan, database lama tidak diubah.`);
+      }
+    }
+    const fk = await client.execute('PRAGMA foreign_key_check');
+    if (fk.rows.length) {
+      throw new Error('File database punya referensi menggantung (foreign_key_check gagal). Impor dibatalkan.');
+    }
+    const triggers = await client.execute("SELECT name FROM sqlite_master WHERE type='trigger'");
+    if (triggers.rows.length) {
+      throw new Error('File database mengandung trigger yang tidak dikenal Belink. Impor dibatalkan.');
+    }
+    const badRole = await client.execute(
+      "SELECT COUNT(*) AS c FROM users WHERE role NOT IN ('super_admin','admin','teknisi')",
+    );
+    if (Number((badRole.rows[0] as Record<string, unknown> | undefined)?.c || 0) > 0) {
+      throw new Error('File database punya pengguna dengan role tidak dikenal. Impor dibatalkan.');
     }
     const users = await client.execute('SELECT COUNT(*) AS c FROM users');
     const userCount = Number((users.rows[0] as Record<string, unknown> | undefined)?.c || 0);

@@ -13,7 +13,7 @@ async function POST(req: Request) {
   const paid=['paid','lunas'].includes(String(invoice.status));
   const result=await sendInvoiceWhatsApp(invoice,String((me as any).name||''));
   const type=paid?'kwitansi':'tagihan';
-  return json({success:result.ok,message:result.ok?`WA ${type} terkirim ke ${phone}.`:`Gagal kirim WA: ${result.message}`});
+  return json({success:result.ok,message:result.message});
 }
 
 // Server route TanStack Start: URL, method, status, dan badan respons

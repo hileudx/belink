@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import bcrypt from 'bcryptjs';
 import { queryExec, queryOne } from '@/lib/server/db';
 import { fail, ok, requireCap, validRoles, parsePermissions, permissionDefs } from '@/lib/server/auth';
+import { verifyOwnPassword } from '@/lib/server/password-guard';
 
 const MIN_PASSWORD = 6;
 
@@ -48,10 +49,10 @@ function capsExceedActor(actor: any, granted: Set<string>): string[] {
 }
 
 async function verifyActorPassword(actor: any, supplied: any): Promise<Response | null> {
-  const actorRow = await queryOne('SELECT password FROM users WHERE id=?', [actor.id]);
-  if (!actorRow) return fail('Gagal memverifikasi password Anda.', 500);
-  const okPw = await bcrypt.compare(String(supplied || ''), String(actorRow.password || ''));
-  if (!okPw) return fail('Password Anda saat ini tidak sesuai. Perubahan role/permission dan reset password wajib konfirmasi password Anda.', 400);
+  const v = await verifyOwnPassword(Number(actor.id), String(supplied || ''), 'users-manage');
+  if (v.waitSec > 0) return fail(`Terlalu banyak percobaan password salah. Coba lagi dalam ${v.waitSec} detik.`, 429);
+  if (v.missing) return fail('Gagal memverifikasi password Anda.', 500);
+  if (!v.ok) return fail('Password Anda saat ini tidak sesuai. Perubahan role/permission dan reset password wajib konfirmasi password Anda.', 400);
   return null;
 }
 

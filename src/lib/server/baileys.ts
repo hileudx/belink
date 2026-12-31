@@ -30,6 +30,12 @@ type BaileysRuntime = {
   reconnectTimer: ReturnType<typeof setTimeout> | null;
   reconnectDelayMs: number;
   starting: Promise<void> | null;
+  // Generasi socket: naik tiap start/stop. Event dari socket generasi
+  // lama diabaikan — sebelumnya event close socket lama (mis.
+  // connectionReplaced) bisa mematikan state socket baru yang sehat
+  // (audit 2026-12-31).
+  generation: number;
+  watchdogTimer: ReturnType<typeof setTimeout> | null;
 };
 
 // Map runtime per scope di globalThis (bundle produksi memuat modul
@@ -48,6 +54,7 @@ function rtFor(scope: TenantScope): BaileysRuntime {
       sock: null, state: 'disconnected', qr: '', qrImage: '', phone: '',
       message: 'Belum terhubung', wantConnected: false,
       reconnectTimer: null, reconnectDelayMs: 3000, starting: null,
+      generation: 0, watchdogTimer: null,
     };
     runtimes.set(key, runtime);
   }
@@ -128,6 +135,7 @@ export async function startBaileys(): Promise<void> {
     return;
   }
   const authDir = baileysAuthDir();
+  const generation = ++rt.generation;
   rt.starting = (async () => {
     rt.state = 'connecting';
     rt.message = 'Menghubungkan ke WhatsApp…';
@@ -146,9 +154,35 @@ export async function startBaileys(): Promise<void> {
       syncFullHistory: false,
       generateHighQualityLinkPreview: false,
     });
+    // Stop/logout yang datang selagi socket dibuat menang: socket
+    // yang baru lahir langsung dimatikan, tidak menghidupkan sesi
+    // yang baru saja diminta berhenti.
+    if (generation !== rt.generation || !rt.wantConnected) {
+      try { sock.end(undefined); } catch { /* sudah mati */ }
+      return;
+    }
     rt.sock = sock;
-    sock.ev.on('creds.update', saveCreds);
+    const isCurrent = () => rt.sock === sock && generation === rt.generation;
+    // Watchdog connecting: socket macet di 'connecting' tanpa QR/open
+    // lebih dari 90 detik dimatikan dan disambungkan ulang, tidak
+    // menggantung selamanya.
+    if (rt.watchdogTimer) clearTimeout(rt.watchdogTimer);
+    rt.watchdogTimer = setTimeout(() => {
+      rt.watchdogTimer = null;
+      if (!isCurrent() || rt.state !== 'connecting') return;
+      console.warn('[baileys] socket macet connecting, menyambungkan ulang');
+      try { sock.end(undefined); } catch { /* sudah mati */ }
+      rt.sock = null;
+      if (rt.wantConnected) scheduleReconnect(scope, rt);
+    }, 90 * 1000);
+    rt.watchdogTimer.unref?.();
+    sock.ev.on('creds.update', () => { if (isCurrent()) void saveCreds(); });
     sock.ev.on('connection.update', (update: any) => {
+      if (!isCurrent()) return; // event socket lama: abaikan
+      if (rt.watchdogTimer && (update?.qr || update?.connection)) {
+        clearTimeout(rt.watchdogTimer);
+        rt.watchdogTimer = null;
+      }
       const { connection, lastDisconnect, qr } = update || {};
       if (qr) {
         rt.qr = String(qr);
@@ -201,6 +235,8 @@ export async function stopBaileys(logout = false): Promise<void> {
   const rt = rtFor(currentScope());
   const authDir = baileysAuthDir();
   rt.wantConnected = false;
+  rt.generation++;
+  if (rt.watchdogTimer) { clearTimeout(rt.watchdogTimer); rt.watchdogTimer = null; }
   if (rt.reconnectTimer) { clearTimeout(rt.reconnectTimer); rt.reconnectTimer = null; }
   const sock = rt.sock;
   rt.sock = null;

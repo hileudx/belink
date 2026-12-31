@@ -65,8 +65,52 @@ const tenantMiddleware = createMiddleware().server(async ({ request, next }) => 
   return runWithTenant(tenant, () => next())
 })
 
+// Batas ukuran body global (audit 2026-12-31): sebelumnya body di-parse
+// penuh sebelum dicek ukurannya — unggahan 80 MB menaikkan RSS
+// 131->368 MB dan login publik menerima JSON tanpa batas; PM2
+// max_memory 1G bisa restart (sekalian mereset rate-limit in-memory).
+// Batas per jalur: impor DB 65 MiB (file maks 64 MiB + overhead
+// multipart), unggahan foto pelanggan 8 MiB (foto maks 5 MiB),
+// sisanya 4 MiB (JSON terbesar yang sah: impor CSV pelanggan 1 MiB
+// teks; 4 MiB memberi ruang escape JSON terburuk).
+// Penegakan: Content-Length di atas batas langsung 413 tanpa membaca
+// body. Body chunked tanpa Content-Length ditolak 411: ukurannya
+// tidak bisa diketahui tanpa membaca stream, dan membaca clone-nya
+// deadlock (tee menunggu cabang asli dibaca handler). Klien aplikasi
+// ini (fetch JSON/FormData dari browser) selalu mengirim
+// Content-Length; upload streaming tidak dipakai.
+const bodyLimitMiddleware = createMiddleware().server(async ({ request, next }) => {
+  const method = request.method.toUpperCase()
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return next()
+  const pathname = new URL(request.url).pathname
+  const limit = pathname === '/api/database/import'
+      || /^\/api\/panel\/tenants\/[^/]+\/database\/import$/.test(pathname)
+    ? 65 * 1024 * 1024
+    : pathname === '/api/customers' || pathname.startsWith('/api/customers/')
+      ? 8 * 1024 * 1024
+      : 4 * 1024 * 1024
+  const tooBig = () => new Response(
+    JSON.stringify({ success: false, message: `Body request terlalu besar (maks ${Math.round(limit / 1024 / 1024)} MB).` }),
+    { status: 413, headers: { 'content-type': 'application/json' } },
+  )
+  const declaredRaw = request.headers.get('content-length')
+  if (declaredRaw !== null && declaredRaw !== '') {
+    const declared = Number(declaredRaw)
+    if (!Number.isFinite(declared) || declared < 0) return tooBig()
+    return declared > limit ? tooBig() : next()
+  }
+  if (request.headers.get('transfer-encoding')) {
+    return new Response(
+      JSON.stringify({ success: false, message: 'Content-Length wajib untuk unggahan.' }),
+      { status: 411, headers: { 'content-type': 'application/json' } },
+    )
+  }
+  return next()
+})
+
 export const startInstance = createStart(() => ({
   requestMiddleware: [
+    bodyLimitMiddleware,
     tenantMiddleware,
     // Default createCsrfMiddleware() memvalidasi SEMUA request termasuk GET
     // halaman (403) dan menolak request tanpa Origin. Dikonfigurasi agar

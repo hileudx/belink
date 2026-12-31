@@ -3,7 +3,7 @@ import { getSetting, isPg, queryOne, txRun } from '@/lib/server/db';
 import { fail, ok, requireCap } from '@/lib/server/auth';
 import { applyPppoeEnsure, completeSyncJob, enqueueSyncJobTx } from '@/lib/server/sync';
 import { cancelInvoiceWaQueue, sendInvoiceWhatsApp } from '@/lib/server/wa';
-import { nowJakarta } from '@/lib/server/time';
+import { nowJakarta, todayJakarta } from '@/lib/server/time';
 
 async function POST(req: Request) {
   const me = await requireCap(req, 'invoices.pay');
@@ -45,11 +45,21 @@ async function POST(req: Request) {
         const upd = await tx.exec("UPDATE invoices SET status='paid',tanggal_lunas=? WHERE id=? AND status NOT IN ('paid','lunas')", [paidAt, id]);
         if (upd.changes === 0) return { alreadyPaid: true };
         await tx.exec("INSERT INTO payments (invoice_id,nominal_bayar,tanggal_bayar,diproses_oleh,keterangan,metode) VALUES (?,?,?,?, 'Pelunasan via admin',?)", [id, Number(inv.total_tagihan || 0), paidAt, (me as any).id, method]);
-        const other = await tx.queryOne("SELECT COUNT(*) as c FROM invoices WHERE customer_id=? AND id<>? AND status NOT IN ('paid','lunas')", [inv.customer_id, id]);
+        // Reaktivasi hanya dinilai dari tunggakan LEWAT jatuh tempo
+        // (audit 2026-12-31): tagihan masa depan yang belum jatuh
+        // tempo tidak menahan pelanggan tetap isolir. Isolir MANUAL
+        // (operator) juga tidak dibuka oleh pembayaran — hanya
+        // isolir otomatis yang dibuka saat tunggakan bersih.
+        const other = await tx.queryOne(
+          "SELECT COUNT(*) as c FROM invoices WHERE customer_id=? AND id<>? AND status NOT IN ('paid','lunas') AND batas_bayar IS NOT NULL AND date(batas_bayar)<?",
+          [inv.customer_id, id, todayJakarta()],
+        );
         const otherUnpaid = Number(other?.c || 0);
+        const cust = await tx.queryOne('SELECT status, isolir_manual FROM customers WHERE id=?', [inv.customer_id]);
+        const manualIsolir = String(cust?.status || '') === 'isolir' && Number(cust?.isolir_manual || 0) === 1;
         let job = null;
-        if (otherUnpaid === 0) {
-          await tx.exec('UPDATE customers SET status=? WHERE id=?', ['aktif', inv.customer_id]);
+        if (otherUnpaid === 0 && !manualIsolir) {
+          await tx.exec("UPDATE customers SET status='aktif', isolir_manual=0 WHERE id=?", [inv.customer_id]);
           // Outbox transaksional: aktivasi PPPoE tercatat bersama
           // pembayaran; crash sesudah commit diterapkan cron.
           if (inv.router_id && inv.pppoe_username) {
@@ -59,7 +69,7 @@ async function POST(req: Request) {
             });
           }
         }
-        return { invoice: inv, otherUnpaid, job };
+        return { invoice: inv, otherUnpaid, manualIsolir, job };
       });
       break;
     } catch (e: any) {
@@ -91,7 +101,7 @@ async function POST(req: Request) {
   const otherUnpaid = result.otherUnpaid;
 
   let microMsg = '';
-  if (otherUnpaid === 0 && invoice.router_id && invoice.pppoe_username) {
+  if (otherUnpaid === 0 && !result.manualIsolir && invoice.router_id && invoice.pppoe_username) {
     // Aktivasi PPPoE pasca-bayar: terapkan sekarang; bila MikroTik gagal,
     // catat ke outbox sync_jobs agar cron me-retry (T5) — bukan hanya pesan
     // teks tanpa jalur pemulihan.
@@ -126,16 +136,20 @@ async function POST(req: Request) {
         kwitansiWaPesan = 'WhatsApp nonaktif';
       } else {
         const sent = await sendInvoiceWhatsApp(invoice,String((me as any).name || ''),true);
-        kwitansiWa = sent.ok ? 'terkirim' : 'gagal';
+        kwitansiWa = sent.ok ? 'antre' : 'gagal';
         kwitansiWaPesan = sent.message;
       }
     } catch (e: any) {
       kwitansiWa = 'gagal';
       kwitansiWaPesan = e?.message || 'gagal mengirim WhatsApp';
     }
-    waMsg = kwitansiWa === 'terkirim' ? ` ${kwitansiWaPesan}` : ` Kwitansi WA gagal terkirim: ${kwitansiWaPesan}`;
+    waMsg = kwitansiWa === 'antre' ? ` ${kwitansiWaPesan}` : ` Kwitansi WA gagal diantrekan: ${kwitansiWaPesan}`;
   }
-  const arrears = otherUnpaid > 0 ? ` Pelanggan tetap isolir: masih ada ${otherUnpaid} tagihan nunggak lain.` : '';
+  const arrears = otherUnpaid > 0
+    ? ` Pelanggan tetap isolir: masih ada ${otherUnpaid} tagihan nunggak lain.`
+    : result.manualIsolir
+      ? ' Pelanggan tetap isolir manual (dibuka operator, bukan pembayaran).'
+      : '';
   return ok(`Tagihan dilunasi.${microMsg}${waMsg}${arrears}`, { invoice_id:id, kwitansi_wa:kwitansiWa, kwitansi_wa_pesan:kwitansiWaPesan });
 }
 
