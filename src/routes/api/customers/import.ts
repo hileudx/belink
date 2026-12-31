@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { queryAll, queryExec } from '@/lib/server/db';
+import { queryAll, txRun } from '@/lib/server/db';
+import { enqueueSyncJobTx } from '@/lib/server/sync';
 import { fail, json, requireCap } from '@/lib/server/auth';
 import { nowJakarta } from '@/lib/server/time';
 
@@ -85,7 +86,29 @@ async function POST(req: Request) {
     }
     if (status !== 'aktif' && status !== 'isolir') status = 'aktif';
     try {
-      await queryExec("INSERT INTO customers (nama_pelanggan,alamat,whatsapp,pppoe_username,router_id,package_id,status,status_koneksi,created_at) VALUES (?,?,?,?,?,?,?,'offline',?)", [name,address,phone,pppoe,routerId,packageId,status,nowJakarta()]);
+      // Secret PPPoE dibuat lewat outbox transaksional (audit
+      // 2026-12-31): sebelumnya impor tidak membuat secret sama
+      // sekali — pelanggan aktif tidak bisa login, pelanggan isolir
+      // yang secret-nya sudah ada tetap bisa login. Job
+      // pppoe_ensure menerapkan keadaan DB (aktif: secret dibuat,
+      // password sama dengan username; isolir: disabled + sesi
+      // diputus) oleh cron sinkronisasi.
+      await txRun(async (tx) => {
+        const res = await tx.exec(
+          "INSERT INTO customers (nama_pelanggan,alamat,whatsapp,pppoe_username,router_id,package_id,status,isolir_manual,status_koneksi,created_at) VALUES (?,?,?,?,?,?,?,?, 'offline',?)",
+          [name,address,phone,pppoe,routerId,packageId,status,status === 'isolir' ? 1 : 0,nowJakarta()],
+        );
+        if (routerId) {
+          const row = await tx.queryOne('SELECT id FROM customers WHERE pppoe_username=?', [pppoe]);
+          const customerId = Number(row?.id || 0);
+          if (customerId) {
+            await enqueueSyncJobTx(tx, 'pppoe_ensure', { customer_id: customerId }, {
+              customerId, routerId, dedupKey: `pppoe_ensure:${customerId}`,
+            });
+          }
+        }
+        return res;
+      });
       usernames.add(pppoe.toLowerCase());
       if (phoneNorm) phones.set(phoneNorm, name);
       created++;
@@ -93,7 +116,7 @@ async function POST(req: Request) {
   }
   return json({
     success: true,
-    message: `Impor selesai: ${created} ditambahkan, ${skipped} dilewati. PERINGATAN: secret PPPoE di MikroTik BELUM dibuat, buat manual per pelanggan/router dengan password sama dengan username PPPoE-nya, atau edit pelanggan di aplikasi agar secret dibuat otomatis dengan password sama dengan username.`,
+    message: `Impor selesai: ${created} ditambahkan, ${skipped} dilewati. Secret PPPoE pelanggan ber-router dijadwalkan dibuat/disesuaikan otomatis oleh sinkronisasi MikroTik (password secret baru sama dengan username; pelanggan isolir secret-nya dinonaktifkan).`,
     created, skipped, errors: errors.slice(0, 50),
   });
 }

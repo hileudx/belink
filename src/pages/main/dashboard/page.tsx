@@ -44,7 +44,7 @@ export default function DashboardPage() {
   // Peringatan kebasian data koneksi: sesi online terakhir terlihat >15 menit
   // lalu (cron sinkron bawaan 5 menit) berarti angka online mungkin basi.
   const sinkronMs = p?.sinkronTerakhir ? new Date(String(p.sinkronTerakhir).replace(' ', 'T')).getTime() : NaN;
-  const sinkronBasi = p && (p.online > 0 || p.off > 0) && (!Number.isFinite(sinkronMs) || Date.now() - sinkronMs > 15 * 60 * 1000);
+  const sinkronBasi = p && (p.online > 0 || p.off > 0) && (Number(p.routerOffline || 0) > 0 || !Number.isFinite(sinkronMs) || Date.now() - sinkronMs > 15 * 60 * 1000);
 
   return (
     <div className="stagger space-y-6">

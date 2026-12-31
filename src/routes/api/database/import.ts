@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import bcrypt from 'bcryptjs';
 import { fail, ok, requireCap, serverError } from '@/lib/server/auth';
-import { localSqlitePaths, queryOne } from '@/lib/server/db';
+import { verifyOwnPassword } from '@/lib/server/password-guard';
+import { localSqlitePaths } from '@/lib/server/db';
 import { DbTransferError, importDatabaseFile } from '@/lib/server/database-transfer';
 
 // Impor DB: ganti database SQLite lokal dengan file .sqlite unggahan.
@@ -27,9 +27,9 @@ async function POST(req: Request) {
   if (String(form.get('confirm') || '') !== 'IMPOR') {
     return fail('Ketik IMPOR untuk mengonfirmasi penggantian database.', 400);
   }
-  const actorRow = await queryOne('SELECT password FROM users WHERE id = ?', [u.id]);
-  const okPw = actorRow && await bcrypt.compare(String(form.get('password') || ''), String(actorRow.password || ''));
-  if (!okPw) return fail('Password akun Anda salah.', 403);
+  const v = await verifyOwnPassword(Number(u.id), String(form.get('password') || ''), 'database-import');
+  if (v.waitSec > 0) return fail(`Terlalu banyak percobaan password salah. Coba lagi dalam ${v.waitSec} detik.`, 429);
+  if (!v.ok) return fail('Password akun Anda salah.', 403);
 
   const file = form.get('file');
   if (!(file instanceof File)) return fail('Pilih file .sqlite dulu.', 400);

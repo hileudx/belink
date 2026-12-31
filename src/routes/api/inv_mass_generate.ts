@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { getSetting, queryAll, queryExec, queryOne } from '@/lib/server/db';
-import { enqueueWa, renderWa, waTemplate } from '@/lib/server/wa';
+import { getSetting, queryAll, txRun } from '@/lib/server/db';
+import { enqueueWaTx, kickWaQueue, renderWa, waTemplate } from '@/lib/server/wa';
 import { fail, ok, requireCap } from '@/lib/server/auth';
 import { nowJakarta, todayJakarta } from '@/lib/server/time';
 import { isRupiahInteger, isValidDateString, isValidPeriode } from '@/lib/server/validate';
@@ -40,7 +40,8 @@ async function POST(req: Request) {
   // LEFT JOIN: pelanggan tanpa paket (atau paketnya sudah terhapus) tidak
   // hilang diam-diam — dilaporkan sebagai dilewati di respons.
   const customers = await queryAll(`SELECT c.id,c.nama_pelanggan,c.whatsapp,c.package_id,p.harga FROM customers c LEFT JOIN packages p ON p.id=c.package_id WHERE ${filters.join(' AND ')} ORDER BY c.nama_pelanggan`, args);
-  let created = 0, waQueued = 0, waSkip = 0, waFailed = 0;
+  let created = 0, waQueued = 0, waSkip = 0;
+  const waFailed = 0;
   const skippedNoPackage: string[] = [];
   const skippedBadPrice: string[] = [];
   const waEnabled = (await getSetting('wa_enabled','0')) === '1';
@@ -56,35 +57,63 @@ async function POST(req: Request) {
       continue;
     }
     const base = `INV-${periode.replace('-','')}-${c.id}`;
-    let inserted = false, invoiceNo = '', invoiceId = 0;
-    for (let suffix = 1; suffix <= 99; suffix++) {
-      invoiceNo = suffix === 1 ? base : `${base}-${suffix}`;
-      const res = await queryExec("INSERT INTO invoices (nomor_tagihan,customer_id,periode_bulan,total_tagihan,tanggal_dibuat,batas_bayar,status) VALUES (?,?,?,?,?,?,'unpaid') ON CONFLICT DO NOTHING", [invoiceNo,c.id,periode,Number(c.harga || 0),nowJakarta(),`${batas} 23:59:59`]);
-      if (res.changes > 0) { inserted = true; invoiceId = res.lastInsertId; break; }
-      const dup = await queryOne('SELECT id FROM invoices WHERE customer_id=? AND periode_bulan=?', [c.id,periode]);
-      if (dup) break;
+    // Pesan WA dirender sebelum transaksi (membaca setting), lalu
+    // insert tagihan + enqueue WA dalam SATU transaksi: crash di
+    // antaranya tidak menghilangkan WA permanen (audit 2026-12-31).
+    const phone = wantWA ? phoneNormalize(String(c.whatsapp || '')) : '';
+    let message = '';
+    if (wantWA && phone) {
+      const tpl = await waTemplate('wa_tpl_tagihan');
+      message = await renderWa(tpl, { nama:String(c.nama_pelanggan || ''), periode, nominal:'Rp ' + rupiah(c.harga), nomor:base, jatuh_tempo:batas });
     }
-    if (!inserted) continue;
+    let outcome: { inserted: boolean; queued: boolean };
+    for (let attempt = 1; ; attempt++) {
+      try {
+        outcome = await txRun(async (tx) => {
+          let invoiceNo = '', invoiceId = 0;
+          for (let suffix = 1; suffix <= 99; suffix++) {
+            invoiceNo = suffix === 1 ? base : `${base}-${suffix}`;
+            const res = await tx.exec("INSERT INTO invoices (nomor_tagihan,customer_id,periode_bulan,total_tagihan,tanggal_dibuat,batas_bayar,status) VALUES (?,?,?,?,?,?,'unpaid') ON CONFLICT DO NOTHING", [invoiceNo,c.id,periode,Number(c.harga || 0),nowJakarta(),`${batas} 23:59:59`]);
+            if (res.changes > 0) {
+              const row = await tx.queryOne('SELECT id FROM invoices WHERE customer_id=? AND periode_bulan=?', [c.id,periode]);
+              invoiceId = Number(row?.id || 0);
+              break;
+            }
+            const dup = await tx.queryOne('SELECT id FROM invoices WHERE customer_id=? AND periode_bulan=?', [c.id,periode]);
+            if (dup) return { inserted: false, queued: false };
+          }
+          if (!invoiceId) return { inserted: false, queued: false };
+          let queued = false;
+          if (wantWA && phone && message) {
+            // Nomor tagihan final bisa bersuffix; pesan memakai nomor
+            // dasar bila suffix terpakai — samakan sebelum enqueue.
+            const finalMessage = invoiceNo === base ? message : message.split(base).join(invoiceNo);
+            queued = await enqueueWaTx(tx, {
+              customerId: c.id, invoiceId, tipe: 'tagihan',
+              target: phone, pesan: finalMessage,
+              dedupKey: `tagihan:${invoiceId}:${todayJakarta()}`,
+            });
+          }
+          return { inserted: true, queued };
+        });
+        break;
+      } catch (e: any) {
+        if (/busy|locked/i.test(String(e?.message || e)) && attempt < 5) {
+          await new Promise(r => setTimeout(r, 50 * attempt));
+          continue;
+        }
+        throw e;
+      }
+    }
+    if (!outcome.inserted) continue;
     created++;
-    if (!wantWA) continue;
-    const phone = phoneNormalize(String(c.whatsapp || ''));
-    // WhatsApp nonaktif TIDAK membatalkan antrean: pesan tetap masuk
-    // wa_queue dan terkirim setelah WA diaktifkan.
-    if (!phone) { waSkip++; continue; }
-    // Renderer bersama ({{nama}} dan {nama} sama), template kosong -> default,
-    // dedup_key unik per tagihan per hari + invoice_id untuk validasi ulang
-    // sebelum kirim (T7).
-    const tpl = await waTemplate('wa_tpl_tagihan');
-    const message = await renderWa(tpl, { nama:String(c.nama_pelanggan || ''), periode, nominal:'Rp ' + rupiah(c.harga), nomor:invoiceNo, jatuh_tempo:batas });
-    try {
-      const queued = await enqueueWa({
-        customerId: c.id, invoiceId: invoiceId || null, tipe: 'tagihan',
-        target: phone, pesan: message,
-        dedupKey: invoiceId ? `tagihan:${invoiceId}:${todayJakarta()}` : null,
-      });
-      if (queued) waQueued++; else waSkip++;
-    } catch { waFailed++; }
+    if (wantWA) {
+      if (!phone) waSkip++;
+      else if (outcome.queued) waQueued++;
+      else waSkip++;
+    }
   }
+  if (wantWA && waQueued > 0) kickWaQueue();
   const waInfo = wantWA
     ? `, WA diantrekan: ${waQueued} (lewati ${waSkip})${waFailed ? `, gagal diantrekan: ${waFailed}` : ''}` + (waEnabled ? '' : ' — WhatsApp nonaktif, pesan terkirim setelah WA diaktifkan')
     : ', WA tidak diantrekan';

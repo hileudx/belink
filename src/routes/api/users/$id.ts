@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { queryExec, queryOne } from '@/lib/server/db';
-import bcrypt from 'bcryptjs';
 import { fail, ok, parsePermissions, requireCap } from '@/lib/server/auth';
+import { verifyOwnPassword } from '@/lib/server/password-guard';
 
 async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const me = await requireCap(req, 'users.manage');
@@ -11,8 +11,9 @@ async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!targetId) return fail('ID tidak valid.', 400);
   if (targetId === (me as any).id) return fail('Tidak bisa menghapus akun sendiri.', 400);
   const body = await req.json().catch(() => ({}));
-  const actorRow = await queryOne('SELECT password FROM users WHERE id=?', [(me as any).id]);
-  if (!actorRow || !(await bcrypt.compare(String(body?.current_password || ''), String(actorRow.password || '')))) {
+  const v = await verifyOwnPassword(Number((me as any).id), String(body?.current_password || ''), 'users-manage');
+  if (v.waitSec > 0) return fail(`Terlalu banyak percobaan password salah. Coba lagi dalam ${v.waitSec} detik.`, 429);
+  if (!v.ok) {
     return fail('Password Anda saat ini tidak sesuai. Menghapus pengguna wajib konfirmasi password Anda.', 400);
   }
   const target = await queryOne('SELECT id, role, permissions FROM users WHERE id=?', [targetId]);

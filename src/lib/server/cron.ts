@@ -1,7 +1,7 @@
-import { getSetting, queryAll, queryExec, saveSetting, txRun } from './db';
+import { getSetting, queryAll, queryExec, saveSetting, txRun, withDbJob } from './db';
 import { currentScope, runWithScope, scopeKey, tenantScopes, type TenantScope } from './tenant.ts';
 import { processWaQueue } from './wa';
-import { nowJakarta, todayJakarta } from './time';
+import { nowJakarta, timeJakartaHHMM, todayJakarta } from './time';
 import { routerOS, rosTrap } from './routeros';
 import { processVoucherExpiry } from './hotspot';
 import {
@@ -54,6 +54,7 @@ async function config(def: typeof defs[number]) {
     lastRun: await getSetting(`cron_${def.key}_last_run`,''),
     lastResult: (await getSetting(`cron_${def.key}_last_result`,'')).slice(0,500),
     lastStatus: await getSetting(`cron_${def.key}_last_status`,''),
+    jam: def.key === 'auto_isolir' ? await getSetting('cron_auto_isolir_jam','01:00') : undefined,
   };
 }
 async function setLast(key: string,status: string,result: string) {
@@ -150,7 +151,7 @@ async function autoIsolir() {
     // tercatat tanpa job penerapan ke MikroTik.
     const claimed = await txRun(async (tx) => {
       const claim = await tx.exec(
-        `UPDATE customers SET status='isolir' WHERE id=? AND status='aktif'
+        `UPDATE customers SET status='isolir', isolir_manual=0 WHERE id=? AND status='aktif'
          AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=customers.id
                      AND i.status NOT IN ('paid','lunas') AND date(i.batas_bayar)<?)`,
         [customer.id, today],
@@ -166,10 +167,22 @@ async function autoIsolir() {
     if (result.ok) { count++; await completeSyncJob(claimed); }
     else queued++;
   }
-  return { message:`Auto-isolir: ${count} pelanggan diisolir.${queued ? ` ${queued} menunggu sinkronisasi MikroTik (outbox).` : ''}${failed ? ` ${failed} pelanggan gagal/lewati (router/username kosong).` : ''}`,count,failed,queued };
+  const tanpaRows = await queryAll(`SELECT COUNT(DISTINCT c.id) c FROM customers c
+    JOIN invoices i ON i.customer_id=c.id
+    WHERE c.status='aktif' AND i.status NOT IN ('paid','lunas')
+      AND (i.batas_bayar IS NULL OR i.batas_bayar='')`);
+  const tanpa = Number((tanpaRows[0] as any)?.c || 0);
+  return { message:`Auto-isolir: ${count} pelanggan diisolir.${queued ? ` ${queued} menunggu sinkronisasi MikroTik (outbox).` : ''}${failed ? ` ${failed} pelanggan gagal/lewati (router/username kosong).` : ''}${tanpa ? ` ${tanpa} pelanggan aktif punya tagihan belum lunas tanpa batas bayar (tidak diisolir, periksa datanya).` : ''}`,count,failed,queued,tanpa_batas_bayar:tanpa };
 }
 
 export async function runCronJob(key: string) {
+  // Gerbang impor level-job (audit 2026-12-31): impor DB menunggu job
+  // berjalan selesai (maks 30 detik, lalu impor dibatalkan) dan tidak
+  // pernah menukar file di tengah job.
+  return withDbJob(() => runCronJobInner(key));
+}
+
+async function runCronJobInner(key: string) {
   if (!defs.some(d => d.key === key)) throw new Error('Job tidak ditemukan.');
   const runKey = runningKey(currentScope(), key);
   if (running.has(runKey)) throw new Error('Job sedang berjalan.');
@@ -208,7 +221,7 @@ export async function getCronData() {
     const cfg = await config(def);
     configs[def.key] = cfg;
     const isRunning = running.has(runningKey(currentScope(), def.key)) || await leaseActive(`cron:${def.key}`);
-    jobs.push({ key:def.key,name:def.name,enabled:cfg.enabled,interval:cfg.intervalMin,lastStatus:cfg.lastStatus,lastResult:cfg.lastResult,lastRun:cfg.lastRun,running:isRunning,nextRun:cfg.enabled?`tiap ${cfg.intervalMin} mnt`:'' });
+    jobs.push({ key:def.key,name:def.name,enabled:cfg.enabled,interval:cfg.intervalMin,jam:cfg.jam,lastStatus:cfg.lastStatus,lastResult:cfg.lastResult,lastRun:cfg.lastRun,running:isRunning,nextRun:cfg.enabled?(def.key==='auto_isolir'?`harian ${cfg.jam} WIB`:`tiap ${cfg.intervalMin} mnt`):'' });
   }
   const syncJobs = await getSyncJobsSummary();
   return { success:true,jobs,config:configs,syncJobs,state:{startedAt,running:Object.fromEntries(jobs.map(j=>[j.key,j.running]))} };
@@ -219,6 +232,13 @@ export async function saveCronSettings(body: Record<string,any>) {
     const ek=`cron_${def.key}_enabled`, ik=`cron_${def.key}_interval_min`;
     if (Object.hasOwn(body,ek)) await saveSetting(ek,body[ek] === true || body[ek] === 1 || body[ek] === '1' ? '1':'0');
     if (Object.hasOwn(body,ik)) await saveSetting(ik,String(clampInterval(def.key, body[ik], def.interval)));
+  }
+  if (Object.hasOwn(body,'cron_auto_isolir_jam')) {
+    const jam = String(body.cron_auto_isolir_jam || '').trim();
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(jam)) {
+      throw new Error('Jam auto-isolir harus format HH:MM (00:00-23:59).');
+    }
+    await saveSetting('cron_auto_isolir_jam', jam);
   }
 }
 
@@ -234,6 +254,23 @@ async function schedulerTick(onlyScope?: TenantScope) {
           const cfg = await config(def);
           if (!cfg.enabled || running.has(runningKey(scope, def.key))) continue;
           const last = Date.parse(cfg.lastRun.replace(' ','T') + '+07:00');
+          if (def.key === 'auto_isolir') {
+            // Jadwal tetap harian (audit 2026-12-31): sekali sehari
+            // pada/sesudah jam WIB yang diatur, bukan interval dari
+            // terakhir jalan (restart bisa menggeser isolir ke jam
+            // sibuk). Gagal hari ini dicoba lagi sesudah 60 menit.
+            const jam = /^([01]\d|2[0-3]):[0-5]\d$/.test(cfg.jam || '') ? cfg.jam! : '01:00';
+            const today = todayJakarta();
+            const lastDay = await getSetting('cron_auto_isolir_tanggal','');
+            const due = timeJakartaHHMM() >= jam && lastDay !== today;
+            const retryError = lastDay === today && cfg.lastStatus === 'error'
+              && Number.isFinite(last) && Date.now()-last >= 60*60000;
+            if (due || retryError) {
+              await saveSetting('cron_auto_isolir_tanggal', today);
+              void runCronJob(def.key).catch(e => console.error('[cron]', scope?.slug || 'legacy', def.key, e));
+            }
+            continue;
+          }
           if (!cfg.lastRun || !Number.isFinite(last) || Date.now()-last >= cfg.intervalMin*60000) {
             void runCronJob(def.key).catch(e => console.error('[cron]', scope?.slug || 'legacy', def.key, e));
           }

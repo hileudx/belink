@@ -147,7 +147,7 @@ async function POST(req: Request) {
     catch (e: any) { return fail(e?.message || 'Gagal simpan foto.', 400); }
 
     if (id) {
-      const old = await queryOne('SELECT router_id,pppoe_username FROM customers WHERE id=?', [id]);
+      const old = await queryOne('SELECT router_id,pppoe_username,status,isolir_manual FROM customers WHERE id=?', [id]);
       if (!old) return fail('Pelanggan tidak ditemukan.', 404);
       // Username kosong pada edit tidak boleh tersimpan (secret lama jadi
       // yatim): pertahankan username lama, atau buat baru bila memang kosong.
@@ -156,11 +156,18 @@ async function POST(req: Request) {
       // job migrasi secret ditulis dalam transaksi yang sama. Crash
       // sesudah commit = job pending diterapkan cron; tidak ada jendela
       // DB berubah tanpa job tercatat.
+      // Penanda isolir manual: transisi aktif->isolir oleh operator =
+      // manual (pembayaran tidak membukanya); isolir->aktif membersihkan
+      // penanda; status tidak berubah = penanda lama dipertahankan
+      // (edit nama pelanggan isolir otomatis tidak mengubahnya jadi manual).
+      const isolirManual = status === 'aktif' ? 0
+        : String(old.status || '') === 'aktif' ? 1
+        : Number(old.isolir_manual || 0);
       const job = await txRun(async (tx) => {
         if (photoUrl) {
-          await tx.exec('UPDATE customers SET nama_pelanggan=?,alamat=?,whatsapp=?,router_id=?,package_id=?,status=?,pppoe_username=?,foto_rumah=? WHERE id=?', [name,address,phone,routerId || null,packageId,status,pppoe,photoUrl,id]);
+          await tx.exec('UPDATE customers SET nama_pelanggan=?,alamat=?,whatsapp=?,router_id=?,package_id=?,status=?,isolir_manual=?,pppoe_username=?,foto_rumah=? WHERE id=?', [name,address,phone,routerId || null,packageId,status,isolirManual,pppoe,photoUrl,id]);
         } else {
-          await tx.exec('UPDATE customers SET nama_pelanggan=?,alamat=?,whatsapp=?,router_id=?,package_id=?,status=?,pppoe_username=? WHERE id=?', [name,address,phone,routerId || null,packageId,status,pppoe,id]);
+          await tx.exec('UPDATE customers SET nama_pelanggan=?,alamat=?,whatsapp=?,router_id=?,package_id=?,status=?,isolir_manual=?,pppoe_username=? WHERE id=?', [name,address,phone,routerId || null,packageId,status,isolirManual,pppoe,id]);
         }
         return enqueueSyncJobTx(tx, 'pppoe_migrate', {
           customer_id: id,

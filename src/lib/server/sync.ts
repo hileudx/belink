@@ -89,6 +89,19 @@ export async function releaseLease(name: string, token: string) {
   ).catch(() => {});
 }
 
+// Perpanjang lease yang masih dimiliki token ini (job panjang seperti
+// antrean WA: lease 30 menit bisa kedaluwarsa di tengah batch lalu
+// instance lain ikut memproses — audit 2026-12-31). Mengembalikan
+// false bila lease sudah diambil alih/kedaluwarsa.
+export async function renewLease(name: string, token: string, ttlMs: number): Promise<boolean> {
+  if (!token) return false;
+  const res = await queryExec(
+    'UPDATE cron_leases SET expires_at=? WHERE name=? AND token=?',
+    [new Date(Date.now() + ttlMs).toISOString(), name, token],
+  ).catch(() => ({ changes: 0 }));
+  return res.changes > 0;
+}
+
 export async function leaseActive(name: string): Promise<boolean> {
   const row = await queryOne('SELECT token, expires_at FROM cron_leases WHERE name=?', [name]).catch(() => null);
   return !!row?.token && String(row.expires_at || '') > nowIso();
@@ -412,11 +425,18 @@ async function applyHotspotCreateLocked(voucherId: number): Promise<SyncResult> 
           await queryExec("UPDATE hotspot_vouchers SET sync_status='gagal' WHERE id=?", [voucherId]);
           return { ok: false, message: `Username ${voucher.username} sudah dipakai user lain di MikroTik.` };
         }
-        if (String(existing['limit-uptime'] || '') && String(existing['limit-uptime']) !== '0s') {
-          await client.talk(['/ip/hotspot/user/set', `=.id=${existing['.id']}`, '=limit-uptime=0s']);
-        }
+        // Samakan profile/disabled dengan keadaan DB (edit profile
+        // paket menyinkronkan voucher lama lewat job ini; voucher
+        // nonaktif tidak boleh hidup lagi hanya karena job create
+        // jalan — audit 2026-12-31).
+        const wantDisabled = String(voucher.status || '') === 'nonaktif';
+        await client.talk(['/ip/hotspot/user/set', `=.id=${existing['.id']}`,
+          `=profile=${String(voucher.profile || 'default')}`,
+          `=disabled=${wantDisabled ? 'yes' : 'no'}`,
+          '=limit-uptime=0s']);
       } else {
         const params: Record<string, string> = {
+          disabled: String(voucher.status || '') === 'nonaktif' ? 'yes' : 'no',
           name: String(voucher.username),
           password: String(voucher.password || ''),
           profile: String(voucher.profile || 'default'),
@@ -424,13 +444,13 @@ async function applyHotspotCreateLocked(voucherId: number): Promise<SyncResult> 
         };
         // Masa berlaku kalender ditegakkan cron voucher_expire;
         // limit-uptime MikroTik sengaja tidak dipasang.
-        const keys = ['name', 'password', 'profile', 'comment'];
+        const keys = ['name', 'password', 'profile', 'comment', 'disabled'];
         const out = await client.comm('/ip/hotspot/user/add', params, keys);
         const err = rosTrap(out);
         if (err) return { ok: false, message: err };
       }
       await queryExec(
-        "UPDATE hotspot_vouchers SET status='aktif', sync_status='synced' WHERE id=?",
+        "UPDATE hotspot_vouchers SET sync_status='synced' WHERE id=?",
         [voucherId],
       );
       return { ok: true, message: 'Voucher aktif di MikroTik.' };

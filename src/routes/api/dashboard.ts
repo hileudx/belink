@@ -24,13 +24,27 @@ async function pelangganSection() {
        MAX(CASE WHEN status_koneksi='online' THEN last_seen END) AS sinkron_terakhir
      FROM customers`
   );
+  // Kebasian dinilai per router (audit 2026-12-31): MAX last_seen
+  // semua router menutupi satu router mati di belakang router sehat.
+  // sinkronTerakhir = last_check TERLAMA di antara router yang punya
+  // pelanggan aktif; routerOffline = router ber-pelanggan-aktif yang
+  // statusnya offline pada cek terakhir.
+  const routerRow = await queryOne(
+    `SELECT MIN(r.last_check) AS cek_terlama,
+            SUM(CASE WHEN COALESCE(r.status,'')='offline' THEN 1 ELSE 0 END) AS router_offline
+     FROM routers r
+     WHERE EXISTS (SELECT 1 FROM customers c WHERE c.router_id=r.id AND c.status='aktif')`,
+  ).catch(() => null);
   return {
     off: Number(row?.off || 0),
     aktif: Number(row?.aktif || 0),
     isolir: Number(row?.isolir || 0),
     online: Number(row?.online || 0),
     onlineIsolir: Number(row?.online_isolir || 0),
-    sinkronTerakhir: row?.sinkron_terakhir ? String(row.sinkron_terakhir) : null,
+    sinkronTerakhir: routerRow?.cek_terlama
+      ? String(routerRow.cek_terlama)
+      : (row?.sinkron_terakhir ? String(row.sinkron_terakhir) : null),
+    routerOffline: Number(routerRow?.router_offline || 0),
   };
 }
 
