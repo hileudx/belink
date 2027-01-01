@@ -229,8 +229,13 @@ try {
     const list1 = await srv.req({ host: panelHost, path: '/api/panel/tenants', cookie: panelCookie });
     eq(list1.status, 200, `daftar tenant: ${list1.text}`);
     eq(list1.json.total.tenant, 1);
-    eq(list1.json.total.pelanggan, 1);
-    eq(list1.json.total.totalBelumLunas, 150000);
+    eq(list1.json.total.tenantAktif, 1);
+    // Total pelanggan/tagihan keseluruhan tidak ada lagi (card-nya
+    // dihapus); ringkasan per tenant tetap ada di kartu tenant.
+    eq(list1.json.total.pelanggan, undefined);
+    eq(list1.json.total.totalBelumLunas, undefined);
+    eq(list1.json.tenants[0].ringkasan.pelanggan, 1);
+    eq(list1.json.tenants[0].ringkasan.totalBelumLunas, 150000);
     eq(list1.json.tenants[0].name, 'IRF Net');
     eq(list1.json.tenants[0].ringkasan.pelangganOnline, 1);
     assert.ok(!list1.text.includes(irf.sessionSecret), 'sessionSecret tenant tidak bocor ke panel');

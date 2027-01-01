@@ -346,13 +346,11 @@ export async function panelTenantsData() {
   const tenants = listTenants() || [];
   const daftar = [];
   for (const t of tenants) daftar.push(await tenantSummary(t));
+  // Ringkasan keseluruhan hanya jumlah tenant; pelanggan/tagihan
+  // cukup di ringkasan per tenant (kartu tenant), tanpa card total.
   const total = {
     tenant: daftar.length,
     tenantAktif: daftar.filter((t) => t.active).length,
-    pelanggan: daftar.reduce((n, t) => n + (t.ringkasan?.pelanggan || 0), 0),
-    pelangganOnline: daftar.reduce((n, t) => n + (t.ringkasan?.pelangganOnline || 0), 0),
-    tagihanBelumLunas: daftar.reduce((n, t) => n + (t.ringkasan?.tagihanBelumLunas || 0), 0),
-    totalBelumLunas: daftar.reduce((n, t) => n + (t.ringkasan?.totalBelumLunas || 0), 0),
   };
   return { panelDomain: panelDomain(), dbImportMaxBytes: DB_IMPORT_MAX_BYTES, total, tenants: daftar };
 }
