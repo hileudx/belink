@@ -451,12 +451,6 @@ export default function PanelPage() {
 
   const total = data?.total || {};
   const tenants: TenantRow[] = data?.tenants || [];
-  const stats = [
-    { label: 'Tenant', value: `${total.tenantAktif ?? 0} aktif / ${total.tenant ?? 0}` },
-    { label: 'Pelanggan', value: String(total.pelanggan ?? 0) },
-    { label: 'Pelanggan Online', value: String(total.pelangganOnline ?? 0) },
-    { label: 'Belum lunas', value: `${total.tagihanBelumLunas ?? 0} tagihan • ${rupiah(total.totalBelumLunas ?? 0)}` },
-  ];
 
   return (
     <Shell>
@@ -478,14 +472,12 @@ export default function PanelPage() {
           </CardContent>
         </Card>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {stats.map((s) => (
-            <Card key={s.label}><CardContent className="py-4">
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{s.label}</p>
-              <p className="mt-1 text-lg font-semibold break-words">{s.value}</p>
-            </CardContent></Card>
-          ))}
-        </div>
+        <Card><CardContent className="py-4">
+          <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Tenant</p>
+          <p className="mt-1 text-lg font-semibold break-words">
+            {total.tenantAktif ?? 0} aktif / {total.tenant ?? 0}
+          </p>
+        </CardContent></Card>
 
         <div className="space-y-3">
           {tenants.map((t) => (
