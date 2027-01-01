@@ -14,8 +14,8 @@ export default function CronClient({jobs,syncJobs}:any){ const [b,setB]=React.us
   <Card><CardHeader><CardTitle className="flex items-center justify-between gap-2"><span>Sinkronisasi MikroTik (Outbox)</span><span className="flex items-center gap-2">{syncJobs&&(syncJobs.pending||syncJobs.failed)?<><Badge variant="destructive">{syncJobs.pending||0} pending • {syncJobs.failed||0} gagal</Badge><Button type="button" size="sm" variant="outline" disabled={retryAll} onClick={retrySyncAll}>{retryAll?<Loader2 className="animate-spin"/>:null}Retry Semua</Button></>:<Badge variant="secondary">Bersih</Badge>}</span></CardTitle></CardHeader>
   {syncList.length?<CardContent><div className="space-y-2">{syncList.map((j:any)=>(
    <div key={j.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
-    <div className="min-w-0"><span className="font-mono text-xs">{j.kind}</span>{j.nama_pelanggan?<span> • {j.nama_pelanggan}</span>:null} <Badge variant={j.status==='failed'?'destructive':'secondary'}>{j.status}</Badge>
-    <p className="truncate text-xs text-muted-foreground">Percobaan {j.attempts}{j.last_error?` • ${j.last_error}`:''}</p></div>
+    <div className="min-w-0 flex-1"><span className="font-mono text-xs">{j.kind}</span>{j.nama_pelanggan?<span> • {j.nama_pelanggan}</span>:null} <Badge variant={j.status==='failed'?'destructive':'secondary'}>{j.status}</Badge>
+    <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">Percobaan {j.attempts}{j.last_error?` • ${j.last_error}`:''}</p></div>
     <Button type="button" size="sm" variant="outline" disabled={retryId===j.id} onClick={()=>retrySync(j.id)}>{retryId===j.id?<Loader2 className="animate-spin"/>:null}Retry</Button>
    </div>))}</div></CardContent>:null}
   </Card><div className="grid gap-4 lg:grid-cols-2">{jobs.map((j:any)=>(
@@ -26,7 +26,7 @@ export default function CronClient({jobs,syncJobs}:any){ const [b,setB]=React.us
    <Button type="button" variant="outline" disabled={runKey===j.key} onClick={()=>run(j.key)}>{runKey===j.key?<Loader2 className="animate-spin"/>:<Play className="h-4 w-4"/>}Jalankan Sekarang</Button>
   </div>
   <p className="mt-3 text-xs text-muted-foreground">Terakhir: {formatTanggalWaktu(j.lastRun)}{j.lastStatus?` • ${j.lastStatus}`:''}{j.nextRun?` • ${j.nextRun}`:''}</p>
-  {j.lastResult?<p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{j.lastResult}</p>:null}
+  {j.lastResult?<p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground">{j.lastResult}</p>:null}
   </CardContent></Card>
  ))}</div><Button disabled={b} onClick={save}>{b?<Loader2 className="animate-spin"/>:null}Simpan Pengaturan Cron</Button></div>);
 }
