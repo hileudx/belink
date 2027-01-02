@@ -68,6 +68,40 @@ function lockKey(routerId: number): string {
 }
 function alive(lock: RemoteLock) { return Date.now() < lock.expiresAt; }
 
+// Info lock yang aman ditampilkan ke operator lain di halaman tunggu:
+// hanya nama user pemilik sesi + waktu. Username PPPoE/IP pelanggan
+// yang sedang diremote TIDAK ikut (data pelanggan orang lain).
+function lockInfo(lock: RemoteLock) {
+  return {
+    user: lock.user,
+    since: new Date(lock.since).toISOString(),
+    expires_at: new Date(lock.expiresAt).toISOString(),
+    hard_deadline: new Date(lock.hardDeadline).toISOString(),
+  };
+}
+function lockedResult(routerId: number, lock: RemoteLock) {
+  return {
+    success: false, locked: true, router_id: routerId,
+    message: `Router ini sedang diremote oleh ${lock.user} sejak ${new Date(lock.since).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Silakan tunggu sampai selesai.`,
+    lock: lockInfo(lock), server_now: new Date().toISOString(),
+  };
+}
+
+// Status sesi remote satu router untuk halaman tunggu (polling):
+// bebas, milik sendiri, atau dipakai user lain + sisa waktunya.
+// Pemilik yang memperpanjang sesi menggeser expires_at; halaman
+// tunggu membaca nilai terbaru tiap polling, hitungan mundur
+// mengikuti. Batas keras 30 menit tidak bisa digeser perpanjangan.
+export function remoteStatus(routerId: number, user: SessionUser) {
+  sweepExpiredLocks();
+  const lock = locks.get(lockKey(routerId));
+  const server_now = new Date().toISOString();
+  if (!lock || !alive(lock)) return { success: true, locked: false, free: true, mine: false, router_id: routerId, server_now };
+  if (lock.user === user.username)
+    return { success: true, locked: false, free: false, mine: true, router_id: routerId, lock: lockInfo(lock), server_now };
+  return { success: true, locked: true, free: false, mine: false, router_id: routerId, lock: lockInfo(lock), server_now };
+}
+
 function isRemoteRule(rule: any) {
   const comment = String(rule.comment || '');
   // 'BILLING-REMOTE' adalah nama rule era sebelum rename Belink:
@@ -199,7 +233,7 @@ export async function startRemote(routerId: number, username: string, targetIP: 
         expires_at: new Date(existing.expiresAt).toISOString(), nat: existing.natEnabled,
       };
     }
-    return { success: false, locked: true, message: `Router ini sedang diremote oleh ${existing.user} untuk pelanggan ${existing.username} sejak ${new Date(existing.since).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Silakan tunggu sampai selesai.`, lock: { user: existing.user, pppoe: existing.username, since: new Date(existing.since).toISOString() } };
+    return lockedResult(routerId, existing);
   }
   if (!targetIP) throw new Error('IP pelanggan kosong.');
   const now = Date.now();
@@ -267,7 +301,7 @@ export async function releaseRemote(routerId: number, user: SessionUser) {
   sweepExpiredLocks(key);
   const lock = locks.get(key);
   if (lock && alive(lock) && lock.user !== user.username && user.role !== 'super_admin')
-    return { success: false, locked: true, message: `Remote router ini sedang dipakai ${lock.user} sejak ${new Date(lock.since).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Hanya pemilik lock atau super_admin yang bisa melepasnya.` };
+    return { ...lockedResult(routerId, lock), message: `Remote router ini sedang dipakai ${lock.user} sejak ${new Date(lock.since).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Hanya pemilik lock atau super_admin yang bisa melepasnya.` };
   if (lock) {
     const natOk = await closeLock(key, lock);
     if (!natOk)

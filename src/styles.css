@@ -156,6 +156,10 @@
   50% { opacity: 0.5; transform: scale(0.85); }
 }
 
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+
 @layer components {
   /* Staggered page-enter: apply to a page's root container */
   .stagger > * { animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -170,10 +174,13 @@
 
   /* Pulsing live-status dot */
   .live-dot { animation: live-pulse 2s ease-in-out infinite; }
+
+  /* Ikon jam pasir halaman tunggu remote: berputar pelan */
+  .hourglass-spin { animation: spin-slow 8s linear infinite; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stagger > *, .live-dot { animation: none; }
+  .stagger > *, .live-dot, .hourglass-spin { animation: none; }
 }
 
 /* Cetak (voucher hotspot): hanya isi halaman, tanpa kerangka aplikasi.

@@ -21,6 +21,7 @@ import { Route as MainOltRouteImport } from './routes/_main/olt'
 import { Route as MainPackagesRouteImport } from './routes/_main/packages'
 import { Route as MainProfileRouteImport } from './routes/_main/profile'
 import { Route as MainReminderRouteImport } from './routes/_main/reminder'
+import { Route as MainRemoteTungguRouteImport } from './routes/_main/remote-tunggu'
 import { Route as MainRoutersRouteImport } from './routes/_main/routers'
 import { Route as MainTopologiRouteImport } from './routes/_main/topologi'
 import { Route as MainUnmanagedRouteImport } from './routes/_main/unmanaged'
@@ -39,6 +40,7 @@ import { Route as ApiPpp_secretsRouteImport } from './routes/api/ppp_secrets'
 import { Route as ApiChar91publicSettingsChar93RouteImport } from './routes/api/[public-settings]'
 import { Route as ApiRemote_customerRouteImport } from './routes/api/remote_customer'
 import { Route as ApiRemote_releaseRouteImport } from './routes/api/remote_release'
+import { Route as ApiRemote_statusRouteImport } from './routes/api/remote_status'
 import { Route as ApiRoutersRouteImport } from './routes/api/routers'
 import { Route as ApiSystemRouteImport } from './routes/api/system'
 import { Route as ApiTopologiRouteImport } from './routes/api/topologi'
@@ -168,6 +170,11 @@ const MainReminderRoute = MainReminderRouteImport.update({
   path: '/reminder',
   getParentRoute: () => MainRoute,
 } as any)
+const MainRemoteTungguRoute = MainRemoteTungguRouteImport.update({
+  id: '/remote-tunggu',
+  path: '/remote-tunggu',
+  getParentRoute: () => MainRoute,
+} as any)
 const MainRoutersRoute = MainRoutersRouteImport.update({
   id: '/routers',
   path: '/routers',
@@ -257,6 +264,11 @@ const ApiRemote_customerRoute = ApiRemote_customerRouteImport.update({
 const ApiRemote_releaseRoute = ApiRemote_releaseRouteImport.update({
   id: '/api/remote_release',
   path: '/api/remote_release',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRemote_statusRoute = ApiRemote_statusRouteImport.update({
+  id: '/api/remote_status',
+  path: '/api/remote_status',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiRoutersRoute = ApiRoutersRouteImport.update({
@@ -621,6 +633,7 @@ export interface FileRoutesByFullPath {
   '/packages': typeof MainPackagesRoute
   '/profile': typeof MainProfileRoute
   '/reminder': typeof MainReminderRoute
+  '/remote-tunggu': typeof MainRemoteTungguRoute
   '/routers': typeof MainRoutersRoute
   '/topologi': typeof MainTopologiRoute
   '/unmanaged': typeof MainUnmanagedRoute
@@ -639,6 +652,7 @@ export interface FileRoutesByFullPath {
   '/api/public-settings': typeof ApiChar91publicSettingsChar93Route
   '/api/remote_customer': typeof ApiRemote_customerRoute
   '/api/remote_release': typeof ApiRemote_releaseRoute
+  '/api/remote_status': typeof ApiRemote_statusRoute
   '/api/routers': typeof ApiRoutersRouteWithChildren
   '/api/system': typeof ApiSystemRoute
   '/api/topologi': typeof ApiTopologiRouteWithChildren
@@ -721,6 +735,7 @@ export interface FileRoutesByTo {
   '/packages': typeof MainPackagesRoute
   '/profile': typeof MainProfileRoute
   '/reminder': typeof MainReminderRoute
+  '/remote-tunggu': typeof MainRemoteTungguRoute
   '/routers': typeof MainRoutersRoute
   '/topologi': typeof MainTopologiRoute
   '/unmanaged': typeof MainUnmanagedRoute
@@ -739,6 +754,7 @@ export interface FileRoutesByTo {
   '/api/public-settings': typeof ApiChar91publicSettingsChar93Route
   '/api/remote_customer': typeof ApiRemote_customerRoute
   '/api/remote_release': typeof ApiRemote_releaseRoute
+  '/api/remote_status': typeof ApiRemote_statusRoute
   '/api/routers': typeof ApiRoutersRouteWithChildren
   '/api/system': typeof ApiSystemRoute
   '/api/topologi': typeof ApiTopologiRouteWithChildren
@@ -823,6 +839,7 @@ export interface FileRoutesById {
   '/_main/packages': typeof MainPackagesRoute
   '/_main/profile': typeof MainProfileRoute
   '/_main/reminder': typeof MainReminderRoute
+  '/_main/remote-tunggu': typeof MainRemoteTungguRoute
   '/_main/routers': typeof MainRoutersRoute
   '/_main/topologi': typeof MainTopologiRoute
   '/_main/unmanaged': typeof MainUnmanagedRoute
@@ -841,6 +858,7 @@ export interface FileRoutesById {
   '/api/public-settings': typeof ApiChar91publicSettingsChar93Route
   '/api/remote_customer': typeof ApiRemote_customerRoute
   '/api/remote_release': typeof ApiRemote_releaseRoute
+  '/api/remote_status': typeof ApiRemote_statusRoute
   '/api/routers': typeof ApiRoutersRouteWithChildren
   '/api/system': typeof ApiSystemRoute
   '/api/topologi': typeof ApiTopologiRouteWithChildren
@@ -925,6 +943,7 @@ export interface FileRouteTypes {
     | '/packages'
     | '/profile'
     | '/reminder'
+    | '/remote-tunggu'
     | '/routers'
     | '/topologi'
     | '/unmanaged'
@@ -943,6 +962,7 @@ export interface FileRouteTypes {
     | '/api/public-settings'
     | '/api/remote_customer'
     | '/api/remote_release'
+    | '/api/remote_status'
     | '/api/routers'
     | '/api/system'
     | '/api/topologi'
@@ -1025,6 +1045,7 @@ export interface FileRouteTypes {
     | '/packages'
     | '/profile'
     | '/reminder'
+    | '/remote-tunggu'
     | '/routers'
     | '/topologi'
     | '/unmanaged'
@@ -1043,6 +1064,7 @@ export interface FileRouteTypes {
     | '/api/public-settings'
     | '/api/remote_customer'
     | '/api/remote_release'
+    | '/api/remote_status'
     | '/api/routers'
     | '/api/system'
     | '/api/topologi'
@@ -1126,6 +1148,7 @@ export interface FileRouteTypes {
     | '/_main/packages'
     | '/_main/profile'
     | '/_main/reminder'
+    | '/_main/remote-tunggu'
     | '/_main/routers'
     | '/_main/topologi'
     | '/_main/unmanaged'
@@ -1144,6 +1167,7 @@ export interface FileRouteTypes {
     | '/api/public-settings'
     | '/api/remote_customer'
     | '/api/remote_release'
+    | '/api/remote_status'
     | '/api/routers'
     | '/api/system'
     | '/api/topologi'
@@ -1234,6 +1258,7 @@ export interface RootRouteChildren {
   ApiChar91publicSettingsChar93Route: typeof ApiChar91publicSettingsChar93Route
   ApiRemote_customerRoute: typeof ApiRemote_customerRoute
   ApiRemote_releaseRoute: typeof ApiRemote_releaseRoute
+  ApiRemote_statusRoute: typeof ApiRemote_statusRoute
   ApiRoutersRoute: typeof ApiRoutersRouteWithChildren
   ApiSystemRoute: typeof ApiSystemRoute
   ApiTopologiRoute: typeof ApiTopologiRouteWithChildren
@@ -1361,6 +1386,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainReminderRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/remote-tunggu': {
+      id: '/_main/remote-tunggu'
+      path: '/remote-tunggu'
+      fullPath: '/remote-tunggu'
+      preLoaderRoute: typeof MainRemoteTungguRouteImport
+      parentRoute: typeof MainRoute
+    }
     '/_main/routers': {
       id: '/_main/routers'
       path: '/routers'
@@ -1485,6 +1517,13 @@ declare module '@tanstack/react-router' {
       path: '/api/remote_release'
       fullPath: '/api/remote_release'
       preLoaderRoute: typeof ApiRemote_releaseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/remote_status': {
+      id: '/api/remote_status'
+      path: '/api/remote_status'
+      fullPath: '/api/remote_status'
+      preLoaderRoute: typeof ApiRemote_statusRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/routers': {
@@ -1982,6 +2021,7 @@ interface MainRouteChildren {
   MainPackagesRoute: typeof MainPackagesRoute
   MainProfileRoute: typeof MainProfileRoute
   MainReminderRoute: typeof MainReminderRoute
+  MainRemoteTungguRoute: typeof MainRemoteTungguRoute
   MainRoutersRoute: typeof MainRoutersRoute
   MainTopologiRoute: typeof MainTopologiRoute
   MainUnmanagedRoute: typeof MainUnmanagedRoute
@@ -2008,6 +2048,7 @@ const MainRouteChildren: MainRouteChildren = {
   MainPackagesRoute: MainPackagesRoute,
   MainProfileRoute: MainProfileRoute,
   MainReminderRoute: MainReminderRoute,
+  MainRemoteTungguRoute: MainRemoteTungguRoute,
   MainRoutersRoute: MainRoutersRoute,
   MainTopologiRoute: MainTopologiRoute,
   MainUnmanagedRoute: MainUnmanagedRoute,
@@ -2185,6 +2226,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChar91publicSettingsChar93Route: ApiChar91publicSettingsChar93Route,
   ApiRemote_customerRoute: ApiRemote_customerRoute,
   ApiRemote_releaseRoute: ApiRemote_releaseRoute,
+  ApiRemote_statusRoute: ApiRemote_statusRoute,
   ApiRoutersRoute: ApiRoutersRouteWithChildren,
   ApiSystemRoute: ApiSystemRoute,
   ApiTopologiRoute: ApiTopologiRouteWithChildren,

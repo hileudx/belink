@@ -97,6 +97,21 @@ assert.equal(conflictUser.locked, true);
 const conflictCust = await remote.startRemote(1, 'pelanggan2', '10.5.0.129', user);
 assert.equal(conflictCust.success, false);
 
+// --- halaman tunggu: info lock aman + status polling ---
+assert.equal(conflictUser.router_id, 1);
+assert.equal(conflictUser.lock.user, 'operator');
+assert.ok(conflictUser.lock.expires_at && conflictUser.lock.hard_deadline && conflictUser.server_now);
+assert.ok(!('pppoe' in conflictUser.lock), 'username PPPoE pelanggan lain tidak bocor ke halaman tunggu');
+assert.ok(!conflictUser.message.includes('pelanggan1'), 'pesan bentrok tanpa username pelanggan');
+const sisa = new Date(conflictUser.lock.expires_at) - new Date(conflictUser.server_now);
+assert.ok(sisa > 4 * 60 * 1000 && sisa <= 5 * 60 * 1000, 'sisa sesi awal <=5 menit: ' + sisa);
+const statusLain = remote.remoteStatus(1, other);
+assert.equal(statusLain.locked, true); assert.equal(statusLain.lock.user, 'operator');
+const statusSendiri = remote.remoteStatus(1, user);
+assert.equal(statusSendiri.mine, true); assert.equal(statusSendiri.locked, false);
+const statusBebas = remote.remoteStatus(2, other);
+assert.equal(statusBebas.free, true); assert.equal(statusBebas.locked, false);
+
 // --- pemilik membuka lagi: URL sama, sesi diperpanjang ---
 const reopened = await remote.startRemote(1, 'pelanggan1', '10.5.0.128', user);
 assert.equal(reopened.success, true);
@@ -105,8 +120,11 @@ assert.equal(reopened.url, 'http://103.10.20.30:18080/');
 // --- release oleh bukan pemilik ditolak; oleh pemilik mematikan NAT ---
 const releaseOther = await remote.releaseRemote(1, other);
 assert.equal(releaseOther.success, false);
+assert.equal(releaseOther.locked, true);
+assert.ok(releaseOther.lock.expires_at, 'release bentrok membawa sisa waktu untuk halaman tunggu');
 const released = await remote.releaseRemote(1, user);
 assert.equal(released.success, true);
+assert.equal(remote.remoteStatus(1, other).free, true, 'sesudah release status bebas');
 assert.ok(nat.rules.every(r => r.disabled === 'yes'), 'semua rule BELINK-REMOTE mati setelah release');
 
 // --- hostname router dipakai apa adanya di URL ---
