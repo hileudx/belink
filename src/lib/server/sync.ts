@@ -280,25 +280,23 @@ async function applyPppoeEnsureLocked(
         if (err) return { ok: false, message: `Gagal buat secret PPPoE: ${err}` };
         createdSecret = true;
       } else {
-        // Secret asing tidak diadopsi/ditimpa diam-diam (audit tinggi):
-        // service harus pppoe, penanda belink:<id> harus milik pelanggan
-        // ini, dan comment bebas yang tidak cocok nama pelanggan berarti
-        // secret manual milik pihak lain — operator harus mengosongkan
-        // comment-nya di MikroTik bila memang mau diadopsi. Secret lama
-        // buatan Belink comment-nya nama pelanggan, jadi lolos.
+        // Adopsi secret lama (keputusan tuan 2027-01-02, melonggarkan
+        // audit tinggi): secret service any/pppoe dengan username sama
+        // persis dianggap milik pelanggan ini — comment lama apa pun
+        // (OLT/Port, nama teknisi, ODP) diterima lalu diganti penanda
+        // Belink, service any sekalian dijadikan pppoe. Tetap ditolak:
+        // service lain (hotspot/l2tp/dll) dan penanda belink:<id> milik
+        // pelanggan lain.
         const service = String(secret.service || 'pppoe').toLowerCase();
-        if (service !== 'pppoe') {
+        if (service !== 'pppoe' && service !== 'any') {
           return { ok: false, message: `Username ${username} sudah dipakai secret service ${service} di MikroTik; tidak ditimpa. Ganti username pelanggan atau hapus secret itu manual.` };
         }
         const ownerId = pppoeCommentOwner(String(secret.comment || ''));
         if (ownerId !== null && ownerId !== customerId) {
           return { ok: false, message: `Username ${username} tercatat milik pelanggan lain di MikroTik; tidak ditimpa.` };
         }
-        const comment = String(secret.comment || '').trim();
-        if (ownerId === null && comment && comment !== String(customer.nama_pelanggan || '').trim()) {
-          return { ok: false, message: `Username ${username} sudah ada di MikroTik dengan comment "${comment}" (bukan buatan Belink); tidak diadopsi diam-diam. Kosongkan comment secret itu di MikroTik bila memang milik pelanggan ini.` };
-        }
         const args = ['/ppp/secret/set', `=.id=${secret['.id']}`,
+          '=service=pppoe',
           `=profile=${profile}`, `=disabled=${disabled ? 'yes' : 'no'}`,
           `=comment=${pppoeOwnerComment(customerId, String(customer.nama_pelanggan || ''))}`];
         if (passwordPlain) {
@@ -347,7 +345,8 @@ async function applyPppoeRemoveLocked(routerId: number, username: string): Promi
     try {
       const secret = await findByName(client, '/ppp/secret', username);
       if (!secret?.['.id']) return { ok: true, message: 'Secret PPPoE lama sudah tidak ada di MikroTik.' };
-      if (String(secret.service || 'pppoe').toLowerCase() !== 'pppoe') {
+      const removeService = String(secret.service || 'pppoe').toLowerCase();
+      if (removeService !== 'pppoe' && removeService !== 'any') {
         return { ok: true, message: `Secret ${username} bukan service pppoe; tidak dihapus.` };
       }
       await client.talk(['/ppp/secret/set', `=.id=${secret['.id']}`, '=disabled=yes']);

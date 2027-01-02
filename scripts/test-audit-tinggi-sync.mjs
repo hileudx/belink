@@ -248,25 +248,41 @@ const delayMin = (Date.parse(jobs[0].next_attempt_at) - Date.now()) / 60000;
 assert.ok(delayMin > 50 && delayMin <= 61, `backoff maks 60 mnt (${delayMin})`);
 console.log('OK retry lambat terus');
 
-// 4. Secret asing: service lain & comment asing tidak ditimpa; penanda sendiri lolos.
+// 4. Adopsi longgar (2027-01-02): service any/pppoe username sama
+// diterima comment apa pun; service lain & penanda pelanggan lain ditolak.
 reset();
 customers.set(1, cust(1));
 secrets.set('20260101000001', { '.id': '*S1', name: '20260101000001', service: 'l2tp', profile: 'vpn', comment: '', disabled: 'no' });
 let res = await sync.applyPppoeEnsure(1);
 assert.equal(res.ok, false);
 assert.equal(secrets.get('20260101000001').profile, 'vpn', 'secret l2tp tidak ditimpa');
-secrets.set('20260101000001', { '.id': '*S1', name: '20260101000001', service: 'pppoe', profile: 'manual', comment: 'milik orang', disabled: 'no' });
+secrets.set('20260101000001', { '.id': '*S1', name: '20260101000001', service: 'hotspot', profile: 'hs', comment: '', disabled: 'no' });
 res = await sync.applyPppoeEnsure(1);
-assert.equal(res.ok, false);
-assert.equal(secrets.get('20260101000001').profile, 'manual', 'secret manual asing tidak diadopsi');
+assert.equal(res.ok, false, 'secret hotspot ditolak');
+assert.equal(secrets.get('20260101000001').profile, 'hs', 'secret hotspot tidak ditimpa');
 secrets.set('20260101000001', { '.id': '*S1', name: '20260101000001', service: 'pppoe', profile: 'manual', comment: 'belink:99 Lain', disabled: 'no' });
 res = await sync.applyPppoeEnsure(1);
 assert.equal(res.ok, false, 'penanda pelanggan lain ditolak');
+assert.equal(secrets.get('20260101000001').profile, 'manual', 'secret penanda lain tidak ditimpa');
+// Kasus screenshot pending 2027-01-02: comment OLT/Port, teknisi, ODP.
+for (const comment of ['OLT_Utama Port 9-ceri', 'elis/Jajang (cikareo)', 'nia 004/002', 'Kamal.odp Kadus ojos']) {
+  secrets.set('20260101000001', { '.id': '*S1', name: '20260101000001', service: 'pppoe', profile: 'manual', comment, disabled: 'no' });
+  res = await sync.applyPppoeEnsure(1);
+  assert.equal(res.ok, true, `comment lama "${comment}" diadopsi`);
+  assert.equal(secrets.get('20260101000001').profile, 'paket-10m');
+  assert.match(String(secrets.get('20260101000001').comment || ''), /^belink:1 /, 'comment diganti penanda Belink');
+}
+// Service any (secret lama) diadopsi dan dijadikan pppoe.
+secrets.set('20260101000001', { '.id': '*S1', name: '20260101000001', service: 'any', profile: 'manual', comment: 'ODP-CJR1 Port 7', disabled: 'no' });
+res = await sync.applyPppoeEnsure(1);
+assert.equal(res.ok, true, 'service any diadopsi');
+assert.equal(secrets.get('20260101000001').service, 'pppoe', 'service any dijadikan pppoe');
+assert.match(String(secrets.get('20260101000001').comment || ''), /^belink:1 /);
 secrets.set('20260101000001', { '.id': '*S1', name: '20260101000001', service: 'pppoe', profile: 'manual', comment: 'Budi', disabled: 'no' });
 res = await sync.applyPppoeEnsure(1);
 assert.equal(res.ok, true, 'secret lama buatan Belink (comment=nama) lolos');
 assert.equal(secrets.get('20260101000001').profile, 'paket-10m');
-console.log('OK secret asing tidak diadopsi diam-diam');
+console.log('OK adopsi secret longgar any/pppoe, service lain & penanda lain ditolak');
 
 // 5. Job hapus: username sudah dipakai pelanggan baru -> secret tidak dihapus.
 reset();
