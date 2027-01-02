@@ -36,10 +36,16 @@ export const Route = createRootRoute({
   notFoundComponent: NotFoundPage,
 });
 
+// Opsi Terang/Gelap/Sistem hanya untuk panel keseluruhan (/panel):
+// pasang mode panel sebelum cat pertama supaya tidak kedip. Halaman
+// tenant tidak disentuh script ini (perilaku tema tenant tetap lama).
+const panelThemeInitScript = `(function(){try{if(location.pathname!=='/panel')return;var t=localStorage.getItem('belink-theme');var d=t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var el=document.documentElement;el.classList.toggle('dark',d);el.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
+
 function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="id" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: panelThemeInitScript }} />
         <HeadContent />
       </head>
       <body>

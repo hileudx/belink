@@ -83,6 +83,7 @@ import { Route as ApiPackagesDataRouteImport } from './routes/api/packages/data'
 import { Route as ApiPanelLoginRouteImport } from './routes/api/panel/login'
 import { Route as ApiPanelLogoutRouteImport } from './routes/api/panel/logout'
 import { Route as ApiPanelMeRouteImport } from './routes/api/panel/me'
+import { Route as ApiPanelResourceRouteImport } from './routes/api/panel/resource'
 import { Route as ApiPanelSetupRouteImport } from './routes/api/panel/setup'
 import { Route as ApiPanelTenantsRouteImport } from './routes/api/panel/tenants'
 import { Route as ApiProfileAppnameRouteImport } from './routes/api/profile/appname'
@@ -478,6 +479,11 @@ const ApiPanelMeRoute = ApiPanelMeRouteImport.update({
   path: '/api/panel/me',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPanelResourceRoute = ApiPanelResourceRouteImport.update({
+  id: '/api/panel/resource',
+  path: '/api/panel/resource',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPanelSetupRoute = ApiPanelSetupRouteImport.update({
   id: '/api/panel/setup',
   path: '/api/panel/setup',
@@ -674,6 +680,7 @@ export interface FileRoutesByFullPath {
   '/api/panel/login': typeof ApiPanelLoginRoute
   '/api/panel/logout': typeof ApiPanelLogoutRoute
   '/api/panel/me': typeof ApiPanelMeRoute
+  '/api/panel/resource': typeof ApiPanelResourceRoute
   '/api/panel/setup': typeof ApiPanelSetupRoute
   '/api/panel/tenants': typeof ApiPanelTenantsRouteWithChildren
   '/api/profile/appname': typeof ApiProfileAppnameRoute
@@ -773,6 +780,7 @@ export interface FileRoutesByTo {
   '/api/panel/login': typeof ApiPanelLoginRoute
   '/api/panel/logout': typeof ApiPanelLogoutRoute
   '/api/panel/me': typeof ApiPanelMeRoute
+  '/api/panel/resource': typeof ApiPanelResourceRoute
   '/api/panel/setup': typeof ApiPanelSetupRoute
   '/api/panel/tenants': typeof ApiPanelTenantsRouteWithChildren
   '/api/profile/appname': typeof ApiProfileAppnameRoute
@@ -874,6 +882,7 @@ export interface FileRoutesById {
   '/api/panel/login': typeof ApiPanelLoginRoute
   '/api/panel/logout': typeof ApiPanelLogoutRoute
   '/api/panel/me': typeof ApiPanelMeRoute
+  '/api/panel/resource': typeof ApiPanelResourceRoute
   '/api/panel/setup': typeof ApiPanelSetupRoute
   '/api/panel/tenants': typeof ApiPanelTenantsRouteWithChildren
   '/api/profile/appname': typeof ApiProfileAppnameRoute
@@ -975,6 +984,7 @@ export interface FileRouteTypes {
     | '/api/panel/login'
     | '/api/panel/logout'
     | '/api/panel/me'
+    | '/api/panel/resource'
     | '/api/panel/setup'
     | '/api/panel/tenants'
     | '/api/profile/appname'
@@ -1074,6 +1084,7 @@ export interface FileRouteTypes {
     | '/api/panel/login'
     | '/api/panel/logout'
     | '/api/panel/me'
+    | '/api/panel/resource'
     | '/api/panel/setup'
     | '/api/panel/tenants'
     | '/api/profile/appname'
@@ -1174,6 +1185,7 @@ export interface FileRouteTypes {
     | '/api/panel/login'
     | '/api/panel/logout'
     | '/api/panel/me'
+    | '/api/panel/resource'
     | '/api/panel/setup'
     | '/api/panel/tenants'
     | '/api/profile/appname'
@@ -1246,6 +1258,7 @@ export interface RootRouteChildren {
   ApiPanelLoginRoute: typeof ApiPanelLoginRoute
   ApiPanelLogoutRoute: typeof ApiPanelLogoutRoute
   ApiPanelMeRoute: typeof ApiPanelMeRoute
+  ApiPanelResourceRoute: typeof ApiPanelResourceRoute
   ApiPanelSetupRoute: typeof ApiPanelSetupRoute
   ApiPanelTenantsRoute: typeof ApiPanelTenantsRouteWithChildren
   ApiProfileAppnameRoute: typeof ApiProfileAppnameRoute
@@ -1782,6 +1795,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPanelMeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/panel/resource': {
+      id: '/api/panel/resource'
+      path: '/api/panel/resource'
+      fullPath: '/api/panel/resource'
+      preLoaderRoute: typeof ApiPanelResourceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/panel/setup': {
       id: '/api/panel/setup'
       path: '/api/panel/setup'
@@ -2189,6 +2209,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPanelLoginRoute: ApiPanelLoginRoute,
   ApiPanelLogoutRoute: ApiPanelLogoutRoute,
   ApiPanelMeRoute: ApiPanelMeRoute,
+  ApiPanelResourceRoute: ApiPanelResourceRoute,
   ApiPanelSetupRoute: ApiPanelSetupRoute,
   ApiPanelTenantsRoute: ApiPanelTenantsRouteWithChildren,
   ApiProfileAppnameRoute: ApiProfileAppnameRoute,
