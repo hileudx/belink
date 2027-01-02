@@ -95,7 +95,6 @@ function Inner() {
   const locked = !!status?.locked;
   const free = !!status && !locked;
   const remaining = lock?.expires_at ? new Date(lock.expires_at).getTime() - (now + offset) : 0;
-  const hardRemaining = lock?.hard_deadline ? new Date(lock.hard_deadline).getTime() - (now + offset) : 0;
   const pct = Math.min(100, Math.max(0, (remaining / SESSION_MS) * 100));
 
   return (
@@ -135,10 +134,6 @@ function Inner() {
               <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
                 <div className="h-full rounded-full bg-sky-500 transition-[width] duration-300" style={{ width: `${pct}%` }} />
               </div>
-              <p className="text-xs text-muted-foreground">
-                {lock?.user || 'User tersebut'} bisa memperpanjang sesinya, paling lama sampai {jam(lock?.hard_deadline)} (maks 30 menit total, sisa {mmss(hardRemaining)}).
-                Halaman ini menunggu otomatis — begitu bebas, tombol Mulai Remote muncul di sini.
-              </p>
             </>
           ) : free ? (
             <>
