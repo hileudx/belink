@@ -28,8 +28,9 @@ async function GET(req: Request) {
     try {
       const sessions = await client.comm('/ppp/active/print');
       if (rosTrap(sessions)) { down.push(label); return; }
-      // Secret yang tidak sedang online juga ditampilkan (sebelumnya
-      // hanya sesi aktif, secret nonaktif/offline tak terlihat).
+      // Hanya sesi yang sedang online yang ditampilkan (keputusan
+      // tuan 2027-01-02, membatalkan tampilan secret offline PR #42).
+      // Secret tetap dibaca hanya untuk menyaring yang disabled.
       const secrets = await client.comm('/ppp/secret/print').catch(() => []);
       const secretByName = new Map<string, any>();
       if (!rosTrap(secrets)) {
@@ -41,9 +42,11 @@ async function GET(req: Request) {
       const seen = new Set<string>();
       for (const s of sessions) {
         const username = String(s.name || '');
-        if (!username || registered.has(`${Number(router.id)}:${username.toLowerCase()}`)) continue;
-        seen.add(username.toLowerCase());
+        if (!username || seen.has(username.toLowerCase())) continue;
+        if (registered.has(`${Number(router.id)}:${username.toLowerCase()}`)) continue;
         const sec = secretByName.get(username.toLowerCase());
+        if (String(sec?.disabled || '') === 'yes') continue;
+        seen.add(username.toLowerCase());
         all.push({
           username,
           router_id: Number(router.id),
@@ -54,22 +57,6 @@ async function GET(req: Request) {
           status_koneksi: 'online',
           disabled: String(sec?.disabled || '') === 'yes',
           terdaftar_router_lain: registeredAnywhere.has(username.toLowerCase()),
-        });
-      }
-      for (const [lower, sec] of secretByName) {
-        if (seen.has(lower)) continue;
-        if (registered.has(`${Number(router.id)}:${lower}`)) continue;
-        if (String(sec.service || 'pppoe') !== 'pppoe' && String(sec.service || '') !== 'any') continue;
-        all.push({
-          username: String(sec.name || ''),
-          router_id: Number(router.id),
-          router_name: label,
-          ip: String(sec['remote-address'] || ''),
-          service: String(sec.service || ''),
-          uptime: '',
-          status_koneksi: 'offline',
-          disabled: String(sec.disabled || '') === 'yes',
-          terdaftar_router_lain: registeredAnywhere.has(lower),
         });
       }
     } catch {
