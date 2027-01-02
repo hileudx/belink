@@ -1,8 +1,9 @@
 import * as React from 'react';
 import { toast } from 'sonner';
 import {
-  Building2, Database, Download, KeyRound, Loader2, LogOut, Pencil, Plus, Power,
-  ShieldCheck, TriangleAlert, Upload, UserPlus, Users, Wifi,
+  Building2, Cpu, Database, Download, HardDrive, KeyRound, Loader2, LogOut,
+  MemoryStick, Pencil, Plus, Power, Server, ShieldCheck, TriangleAlert,
+  Upload, UserPlus, Users, Wifi,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { rupiah } from '@/lib/client/format';
+import { ThemeMenuButton } from '@/components/layout/theme-toggler';
 
 // Panel pengatur keseluruhan Belink: hanya hidup di domain panel
 // khusus. Pertama dibuka = buat akun superadmin panel (setup sekali,
@@ -77,10 +79,11 @@ function Shell({ children }: { children: React.ReactNode }) {
           <span className="flex size-11 items-center justify-center rounded-2xl bg-white/95 p-1.5">
             <img src="/assets/img/app-logo.svg?v=4" alt="Belink" className="max-h-full w-auto object-contain" />
           </span>
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="text-lg leading-tight font-semibold">Panel Belink</p>
             <p className="text-sm text-sky-100">Pengatur keseluruhan &amp; tenant</p>
           </div>
+          <ThemeMenuButton className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white dark:border-white/30 dark:bg-white/10 dark:text-white dark:hover:bg-white/20" />
         </div>
       </div>
       <main className="mx-auto -mt-10 max-w-5xl px-4 pb-10 sm:px-6">{children}</main>
@@ -174,6 +177,130 @@ function AuthCard({ setup, onDone }: { setup: boolean; onDone: () => void }) {
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+type ServerResource = {
+  cpu: { percent: number | null; cores: number | null; load1: number | null; load5: number | null; load15: number | null } | null;
+  ram: { totalBytes: number; usedBytes: number; availableBytes: number; percent: number } | null;
+  disk: { totalBytes: number; usedBytes: number; freeBytes: number; percent: number; path: string } | null;
+  uptimeSeconds: number | null;
+  sampledAt: string;
+};
+
+const fmtBytes = (bytes: number) => {
+  const gb = bytes / 1024 / 1024 / 1024;
+  if (gb >= 1) return `${gb.toFixed(gb >= 100 ? 0 : 1).replace('.', ',')} GB`;
+  return `${Math.round(bytes / 1024 / 1024)} MB`;
+};
+const fmtPercent = (percent: number | null | undefined) =>
+  percent === null || percent === undefined ? '—' : `${percent.toFixed(percent % 1 ? 1 : 0).replace('.', ',')}%`;
+const fmtLoad = (load: number | null | undefined) =>
+  load === null || load === undefined ? '-' : load.toFixed(2).replace('.', ',');
+const fmtUptime = (seconds: number | null) => {
+  if (seconds === null) return null;
+  const hari = Math.floor(seconds / 86400);
+  const jam = Math.floor((seconds % 86400) / 3600);
+  const menit = Math.floor((seconds % 3600) / 60);
+  if (hari) return `${hari} hari ${jam} jam`;
+  if (jam) return `${jam} jam ${menit} mnt`;
+  return `${menit} mnt`;
+};
+
+function ResourceBar({ percent }: { percent: number | null | undefined }) {
+  const value = percent === null || percent === undefined ? 0 : Math.min(100, Math.max(0, percent));
+  const color = value >= 90 ? 'bg-red-500' : value >= 70 ? 'bg-amber-500' : 'bg-sky-500';
+  return (
+    <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar"
+      aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={percent === null || percent === undefined ? undefined : Math.round(value)}>
+      <div className={`h-full rounded-full transition-[width] duration-500 ${color}`}
+        style={{ width: `${value}%` }} />
+    </div>
+  );
+}
+
+// Resource server (CPU, RAM, penyimpanan) mesin Belink. Refresh tiap
+// 5 detik selama panel terbuka dan tab terlihat; server meng-cache
+// bacaan 2 detik, jadi polling ini ringan.
+function ResourceCard() {
+  const [resource, setResource] = React.useState<ServerResource | null>(null);
+  const [failed, setFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      if (document.hidden) return;
+      try {
+        const { res, data } = await panelFetch('/api/panel/resource');
+        if (!alive) return;
+        if (!res.ok || data.success === false || !data.resource) { setFailed(true); return; }
+        setResource(data.resource);
+        setFailed(false);
+      } catch {
+        if (alive) setFailed(true);
+      }
+    };
+    void load();
+    const timer = window.setInterval(load, 5000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, []);
+
+  const rows = [
+    {
+      key: 'cpu', label: 'CPU', icon: Cpu, percent: resource?.cpu?.percent,
+      detail: resource?.cpu
+        ? `${resource.cpu.cores ? `${resource.cpu.cores} core • ` : ''}load ${fmtLoad(resource.cpu.load1)} / ${fmtLoad(resource.cpu.load5)} / ${fmtLoad(resource.cpu.load15)}`
+        : 'Tidak terbaca di server ini.',
+    },
+    {
+      key: 'ram', label: 'RAM', icon: MemoryStick, percent: resource?.ram?.percent,
+      detail: resource?.ram
+        ? `${fmtBytes(resource.ram.usedBytes)} dari ${fmtBytes(resource.ram.totalBytes)} • sisa ${fmtBytes(resource.ram.availableBytes)}`
+        : 'Tidak terbaca di server ini.',
+    },
+    {
+      key: 'disk', label: 'Penyimpanan', icon: HardDrive, percent: resource?.disk?.percent,
+      detail: resource?.disk
+        ? `${fmtBytes(resource.disk.usedBytes)} dari ${fmtBytes(resource.disk.totalBytes)} • sisa ${fmtBytes(resource.disk.freeBytes)}`
+        : 'Tidak terbaca di server ini.',
+    },
+  ];
+  const uptime = fmtUptime(resource?.uptimeSeconds ?? null);
+
+  return (
+    <Card><CardContent className="space-y-3 py-4">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          <Server className="size-4" /> Resource Server
+        </p>
+        {uptime ? <p className="text-xs text-muted-foreground">menyala {uptime}</p> : null}
+        {failed && resource ? <p className="text-xs text-destructive">gagal refresh, angka terakhir</p> : null}
+      </div>
+      {!resource && failed ? (
+        <p className="text-sm text-muted-foreground">Resource server tidak bisa dibaca. Dicoba lagi otomatis.</p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {rows.map((row) => (
+            <div key={row.key} className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  <row.icon className="size-4 text-sky-600" /> {row.label}
+                </p>
+                <p className="text-lg leading-none font-semibold tabular-nums">
+                  {resource ? fmtPercent(row.percent) : '…'}
+                </p>
+              </div>
+              <ResourceBar percent={row.percent} />
+              <p className="truncate text-xs text-muted-foreground"
+                title={row.key === 'disk' ? resource?.disk?.path : undefined}>
+                {resource ? row.detail : 'Memuat…'}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </CardContent></Card>
   );
 }
 
@@ -471,6 +598,8 @@ export default function PanelPage() {
             </div>
           </CardContent>
         </Card>
+
+        <ResourceCard />
 
         <Card><CardContent className="py-4">
           <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Tenant</p>
