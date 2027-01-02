@@ -1,7 +1,8 @@
 import { apiFetch } from '@/lib/client/api';
 import { useApiQuery, useMe } from '@/lib/client/query';
 import * as React from 'react';
-import { useSearchParams } from '@/lib/router';
+import { useRouter, useSearchParams } from '@/lib/router';
+import { isLockedResponse, remoteWaitHref } from '@/lib/client/remote-wait';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -31,13 +32,16 @@ function Inner(){
   </CardContent></Card></div>);
 }
 function UnmanagedRemoteButton({ r }: any) {
+  const router = useRouter();
   const [busy, setBusy] = React.useState(false); const [activeRouter, setActiveRouter] = React.useState(null);
+  function toWait(d: any) { router.push(remoteWaitHref({ routerId: Number(d.router_id || r.router_id || 0), username: r.username, back: '/unmanaged' })); }
   async function go() {
     setBusy(true);
     try {
       const res = await apiFetch('/api/remote_customer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: r.username, router_id: r.router_id }) });
       const d = await res.json().catch(() => ({}));
-      if (!res.ok || d.success === false) { toast.error(d.message || 'Gagal remote'); }
+      if (isLockedResponse(d)) { toWait(d); }
+      else if (!res.ok || d.success === false) { toast.error(d.message || 'Gagal remote'); }
       else { toast.success(d.message); setActiveRouter(d.router_id || null); if (d.url) window.open(d.url, '_blank', 'noopener,noreferrer'); }
     } catch { toast.error('Gagal menghubungi server'); } finally { setBusy(false); }
   }
@@ -45,7 +49,8 @@ function UnmanagedRemoteButton({ r }: any) {
     try {
       const res = await apiFetch('/api/remote_release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ router_id: activeRouter }) });
       const d = await res.json().catch(() => ({}));
-      if (!res.ok || d.success === false) { toast.error(d.message || 'Gagal melepas remote'); }
+      if (isLockedResponse(d)) { setActiveRouter(null); toWait(d); }
+      else if (!res.ok || d.success === false) { toast.error(d.message || 'Gagal melepas remote'); }
       else { toast.success(d.message); setActiveRouter(null); }
     } catch { toast.error('Gagal menghubungi server'); }
   }
